@@ -691,6 +691,83 @@
       </div>`;
   }
 
+  // ---------- group colors, shared by the trees and the map ----------
+  // Groups with the same parent form a family: one hue per family, light to dark from the
+  // lowest segment of the last split to the highest. Families under different first-stage
+  // branches sit further apart on the hue list.
+  const HUES = [255, 195, 145, 95, 55, 5, 325, 290]; // OKLCH: blue, teal, green, ochre, orange, rose, magenta, violet
+
+  function families(T) {
+    const fams = [];
+    for (const l of T.leaves) {
+      if (!l.count) continue;
+      const f = fams[fams.length - 1];
+      if (f && f.parent === l.parent) f.leaves.push(l);
+      else fams.push({ parent: l.parent, top: l.path[0] || 0, leaves: [l] });
+    }
+    return fams;
+  }
+
+  function groupColors(T) {
+    const fams = families(T), out = new Map();
+    const tops = new Set(fams.map(f => f.top)).size;
+    const gaps = tops > 1 && fams.length + tops <= HUES.length;
+    const slots = fams.length + (gaps ? tops : 0);
+    const step = slots <= HUES.length ? HUES.length / slots : 1;
+    let pos = 0;
+    fams.forEach((f, i) => {
+      if (gaps && i && f.top !== fams[i - 1].top) pos++;
+      const h = HUES[Math.round(pos * step) % HUES.length];
+      pos++;
+      const m = f.leaves.length;
+      f.leaves.forEach((l, j) => {
+        const t = m === 1 ? 0.5 : j / (m - 1);
+        const L = 0.82 - 0.36 * t;
+        const C = 0.15 - 0.08 * Math.max(0, L - 0.6);
+        const ok = (l2, c) => `oklch(${l2.toFixed(3)} ${c.toFixed(3)} ${h})`;
+        out.set(l.key, { fill: ok(L, C), stroke: ok(L - 0.24, C) });
+      });
+    });
+    return out;
+  }
+
+  // The branches of a tree drawn as a grid of .tn nodes (grid: its .vtree; T: rows of nodes,
+  // top to bottom, each with key, count and children). Branch widths follow the number of
+  // authorities; siblings stack along the parent's bottom edge, the first segment rightmost.
+  // onPath: the keys drawn as the selected group's path.
+  function drawTreeLinks(grid, T, onPath) {
+    const svg = grid && $('.links', grid);
+    if (!svg || !T) return;
+    if (!grid.offsetParent) { svg.innerHTML = ''; return; } // hidden (another view, or another tab)
+    const gr = grid.getBoundingClientRect();
+    const node = new Map();
+    grid.querySelectorAll('.tn').forEach(el => {
+      const r = el.getBoundingClientRect();
+      node.set(el.dataset.key, { x: (r.left + r.right) / 2 - gr.left, top: r.top - gr.top, bottom: r.bottom - gr.top });
+    });
+    const widthOf = n => Math.max(1.5, (16 * n) / T.total);
+    const f = v => v.toFixed(1);
+    const curve = (x1, y1, x2, y2) => {
+      const my = (y1 + y2) / 2;
+      return `M${f(x1)} ${f(y1)}C${f(x1)} ${f(my)} ${f(x2)} ${f(my)} ${f(x2)} ${f(y2)}`;
+    };
+    let paths = '';
+    for (let d = 0; d < T.rows.length - 1; d++) {
+      for (const p of T.rows[d]) {
+        const from = node.get(p.key);
+        if (!from || !p.children) continue;
+        const kids = p.children.filter(c => c.count && node.has(c.key));
+        let x = from.x + kids.reduce((s, c) => s + widthOf(c.count), 0) / 2;
+        for (const c of kids) {
+          const w = widthOf(c.count), to = node.get(c.key);
+          paths += `<path data-key="${c.key}"${onPath.has(c.key) ? ' class="onpath"' : ''} stroke-width="${w.toFixed(2)}" d="${curve(x - w / 2, from.bottom, to.x, to.top)}"></path>`;
+          x -= w;
+        }
+      }
+    }
+    svg.innerHTML = paths;
+  }
+
   // ---------- a division ----------
   // The page compares divisions, one under the other. Each has its own stages, tree, map and
   // distribution of the target, and all of them are scored the same way (`scoring`). Everything
@@ -2103,41 +2180,8 @@
         `<div class="g-members">${members}</div></section>`;
     }
 
-    // Branch widths follow the number of authorities; siblings stack along the parent's
-    // bottom edge, the first segment rightmost.
     function drawLinks() {
-      const grid = $d('.tree-view .vtree'), T = lastTree;
-      const svg = grid && $('.links', grid);
-      if (!svg || !T) return;
-      if (!grid.offsetParent) { svg.innerHTML = ''; return; } // hidden behind the map
-      const gr = grid.getBoundingClientRect();
-      const node = new Map();
-      grid.querySelectorAll('.tn').forEach(el => {
-        const r = el.getBoundingClientRect();
-        node.set(el.dataset.key, { x: (r.left + r.right) / 2 - gr.left, top: r.top - gr.top, bottom: r.bottom - gr.top });
-      });
-      const onPath = pathKeys(selectedLeaf(T));
-      const widthOf = n => Math.max(1.5, (16 * n) / T.total);
-      const f = v => v.toFixed(1);
-      const curve = (x1, y1, x2, y2) => {
-        const my = (y1 + y2) / 2;
-        return `M${f(x1)} ${f(y1)}C${f(x1)} ${f(my)} ${f(x2)} ${f(my)} ${f(x2)} ${f(y2)}`;
-      };
-      let paths = '';
-      for (let d = 0; d < T.act.length; d++) {
-        for (const p of T.rows[d]) {
-          const from = node.get(p.key);
-          if (!from || !p.children) continue;
-          const kids = p.children.filter(c => c.count && node.has(c.key));
-          let x = from.x + kids.reduce((s, c) => s + widthOf(c.count), 0) / 2;
-          for (const c of kids) {
-            const w = widthOf(c.count), to = node.get(c.key);
-            paths += `<path data-key="${c.key}"${onPath.has(c.key) ? ' class="onpath"' : ''} stroke-width="${w.toFixed(2)}" d="${curve(x - w / 2, from.bottom, to.x, to.top)}"></path>`;
-            x -= w;
-          }
-        }
-      }
-      svg.innerHTML = paths;
+      if (lastTree) drawTreeLinks($d('.tree-view .vtree'), lastTree, pathKeys(selectedLeaf(lastTree)));
     }
 
     // Light up a node, its ancestors and everything under it; dim the rest.
@@ -2196,46 +2240,8 @@
       btn.title = REC.label || '';
     }
 
-    // ---------- group colors, shared by the tree and the map ----------
-    // Groups with the same parent form a family: one hue per family, light to dark from the
-    // lowest segment of the last split to the highest. Families under different first-stage
-    // branches sit further apart on the hue list.
-    const HUES = [255, 195, 145, 95, 55, 5, 325, 290]; // OKLCH: blue, teal, green, ochre, orange, rose, magenta, violet
+    // ---------- group colors, shared by the tree and the map (groupColors) ----------
     let colorOf = new Map();
-
-    function families(T) {
-      const fams = [];
-      for (const l of T.leaves) {
-        if (!l.count) continue;
-        const f = fams[fams.length - 1];
-        if (f && f.parent === l.parent) f.leaves.push(l);
-        else fams.push({ parent: l.parent, top: l.path[0] || 0, leaves: [l] });
-      }
-      return fams;
-    }
-
-    function groupColors(T) {
-      const fams = families(T), out = new Map();
-      const tops = new Set(fams.map(f => f.top)).size;
-      const gaps = tops > 1 && fams.length + tops <= HUES.length;
-      const slots = fams.length + (gaps ? tops : 0);
-      const step = slots <= HUES.length ? HUES.length / slots : 1;
-      let pos = 0;
-      fams.forEach((f, i) => {
-        if (gaps && i && f.top !== fams[i - 1].top) pos++;
-        const h = HUES[Math.round(pos * step) % HUES.length];
-        pos++;
-        const m = f.leaves.length;
-        f.leaves.forEach((l, j) => {
-          const t = m === 1 ? 0.5 : j / (m - 1);
-          const L = 0.82 - 0.36 * t;
-          const C = 0.15 - 0.08 * Math.max(0, L - 0.6);
-          const ok = (l2, c) => `oklch(${l2.toFixed(3)} ${c.toFixed(3)} ${h})`;
-          out.set(l.key, { fill: ok(L, C), stroke: ok(L - 0.24, C) });
-        });
-      });
-      return out;
-    }
     const dotStyle = key => { const c = colorOf.get(key); return c ? `--c:${c.fill};--c2:${c.stroke}` : ''; };
 
     // ---------- map: one point per authority, colored by its group ----------
@@ -3457,12 +3463,267 @@
     });
   }
 
+  // ---------- the closed groups (the tab «קבוצות סגורות») ----------
+  // One fixed division of the new peer-groups work, built in mashah-similarity-groups-dashboard
+  // (dashboard/build_closed.py -> assets/dashboard_closed.js), as a tree of two levels: the base
+  // groups of leg 1 (status, population and density), and inside each the closed groups of legs
+  // 2-3, which k-means makes from 11 variables at once. Neither level splits one column by
+  // thresholds, so nothing here is edited or scored like a division: each level shows the measure
+  // it was chosen by. The data can hold more configurations; the tab shows the first.
+  const CLOSED = window.MASHAH_CLOSED || null;
+  const pct = x => `${Math.round(x * 100)}%`;
+  const signed = v => (v < 0 ? '−' : v > 0 ? '+' : '') + Math.abs(v).toFixed(2);
+  // a base group's name, escaped, with its ranges ("15K–60K") kept on one line
+  const baseText = t => esc(t).replace(/[\d.,]+K?–[\d.,]+K?/g, m => `<span class="nobr">${m}</span>`);
+
+  function createClosedView(CL, host) {
+    const cfg = CL.configs[0];
+    const note = new Map(CL.notes);
+    const [L1, L2] = cfg.levels;
+
+    // the tree: all authorities, the base groups, the closed groups
+    const members = cfg.members.map(([id, name, code], i) => ({ i, id, name, code, a: id == null ? null : AUTH_BY_ID.get(id) || null }));
+    const root = { key: '', path: [], parent: null, children: [], members };
+    const byKey = new Map([['', root]]), leafOf = new Map();
+    CL.base.forEach((b, bi) => {
+      const nd = { key: String(bi), path: [bi], parent: root, base: b, children: [] };
+      root.children.push(nd);
+      byKey.set(nd.key, nd);
+      cfg.groups.filter(g => g.base === b.n).forEach((g, gi) => {
+        const l = { key: `${bi}.${gi}`, path: [bi, gi], parent: nd, group: g, members: [] };
+        nd.children.push(l);
+        byKey.set(l.key, l);
+        leafOf.set(g.code, l);
+      });
+    });
+    members.forEach(m => leafOf.get(m.code)?.members.push(m));
+    const leaves = [...leafOf.values()];
+    leaves.forEach(l => { l.count = l.members.length; l.members.sort((a, b) => collator.compare(a.name, b.name)); });
+    root.children.forEach(nd => { nd.count = nd.children.reduce((s, l) => s + l.count, 0); });
+    root.count = members.length;
+    const T = { rows: [[root], root.children, leaves], leaves, byKey, total: root.count };
+    const colorOf = groupColors(T);
+    const dot = key => { const c = colorOf.get(key); return c ? `--c:${c.fill};--c2:${c.stroke}` : ''; };
+    // one scale for every group's profile, so the cards compare
+    const AX_MAX = Math.max(0.5, Math.ceil(Math.max(...cfg.groups.flatMap(g => g.axes.map(Math.abs))) * 2) / 2);
+
+    let sel = null, hits = new Set(); // the open group's key; the members the search finds
+
+    const fitHelp = L => `חלק מהשונות שבין הקבוצות: ${pct(L.fit)}. מחושב על ${L.fitOf}. ` +
+      'זה המדד שלפיו נבנתה הרמה הזאת, ולא הציון של עץ קבוצות דומים (R² או מדד מטרה).';
+    const fitChip = L => `<span class="r2 cl-fit" tabindex="0" data-help="${esc(fitHelp(L))}"><span class="v">${pct(L.fit)}</span> מהשונות</span>`;
+    const chips = list => `<div class="cl-params">${list.map(p => `<span class="cl-param">${esc(p)}</span>`).join('')}</div>`;
+    const levelHead = (n, L) => `<div class="cl-lv-head"><span class="div-num">${n}</span>` +
+      `<h3 class="stage-title">${esc(L.label)}</h3>${fitChip(L)}</div>`;
+    const about = t => (note.has(t) ? `<p class="cl-lv-about">${esc(note.get(t))}</p>` : '');
+
+    function levelsHTML() {
+      const rules = root.children.map(nd => `<li data-key="${nd.key}"><span class="g-code">${nd.base.n}</span>` +
+        `<span>${baseText(nd.base.name)}</span><span class="n">${nd.count}</span></li>`).join('');
+      const legs = L2.params.map(p => `<span class="cl-lv-k">${esc(p.leg)}</span>${chips(p.vars)}`).join('');
+      const rest = ['המשתנים', 'שמות הקבוצות', 'מאפיין', 'מגזר'].filter(t => note.has(t));
+      return `
+        <section class="panel cl-level" aria-label="${esc(L1.label)}">${levelHead(1, L1)}${about('קבוצות הבסיס')}
+          <span class="cl-lv-k">פרמטרים</span>${chips(L1.params)}
+          <span class="cl-lv-k">${root.children.length} קבוצות בסיס</span><ol class="cl-rules">${rules}</ol>
+        </section>
+        <section class="panel cl-level" aria-label="${esc(L2.label)}">${levelHead(2, L2)}${about('אשכולות')}${legs}${about('כל הצירים')}</section>
+        <details class="panel cl-notes"><summary>הסבר נוסף</summary><dl>` +
+        rest.map(t => `<dt>${esc(t)}</dt><dd>${esc(note.get(t))}</dd>`).join('') +
+        `<dt>פרופיל הקבוצה</dt><dd>בכרטיס של כל קבוצה: הממוצע שלה ב${CL.axes.length} צירי הייחוס של רגליים 2–3, ` +
+        `מול הממוצע של קבוצת הבסיס, ביחידות של סטיית התקן בקבוצת הבסיס.</dd>` +
+        `<dt>מקור</dt><dd dir="ltr">${CL.sources.map(esc).join('<br>')}</dd></dl></details>`;
+    }
+
+    host.innerHTML = `
+      <section class="closed-view" aria-labelledby="cl-title">
+        <header class="div-head">
+          <h2 class="div-title" id="cl-title">קבוצות סגורות · ${esc(cfg.label)}</h2>
+          <span class="cl-note">חלוקה קבועה, לצפייה בלבד · עודכנה ב-${esc(String(CL.built).split('-').reverse().join('.'))}</span>
+        </header>
+        <div class="layout">
+          <aside class="params" aria-label="רמות החלוקה">${levelsHTML()}</aside>
+          <div class="div-main">
+            <section class="panel tree-panel" aria-labelledby="cl-title">
+              <div class="panel-head"><div class="stats">
+                <span class="stat"><b>${leaves.length}</b>קבוצות סגורות</span>
+                <span class="stat"><b>${root.children.length}</b>קבוצות בסיס</span>
+                <span class="stat"><b>${root.count}</b>רשויות</span>
+              </div></div>
+              <div class="tree-view"></div>
+            </section>
+          </div>
+        </div>
+      </section>`;
+    const tv = $('.tree-view', host);
+
+    // a group's average on the reference axes of legs 2-3, against its base group's average
+    function profile(g) {
+      const rows = CL.axes.map((name, k) => {
+        const v = g.axes[k], w = (Math.abs(v) / AX_MAX) * 50;
+        const say = Math.abs(v) < 0.005 ? 'בדיוק בממוצע של קבוצת הבסיס'
+          : `${Math.abs(v).toFixed(2)} סטיות תקן ${v > 0 ? 'מעל' : 'מתחת ל'}ממוצע קבוצת הבסיס`;
+        return `<div class="cl-ax" tabindex="0" data-help="${esc(`${name}: ${say}`)}"><span class="cl-ax-name">${esc(name)}</span>` +
+          `<span class="cl-ax-track"><span class="cl-ax-bar ${v < 0 ? 'down' : 'up'}" style="width:${w.toFixed(1)}%"></span></span>` +
+          `<span class="cl-ax-v">${signed(v)}</span></div>`;
+      }).join('');
+      return `<div class="cl-prof" role="group" aria-label="פרופיל הקבוצה">` +
+        `<div class="cl-prof-t">מול הממוצע של קבוצת הבסיס, בסטיות תקן</div>${rows}` +
+        `<div class="cl-ax cl-ax-scale" aria-hidden="true"><span></span><span class="cl-ax-ends"><span>פחות</span><span>יותר</span></span><span></span></div></div>`;
+    }
+
+    function groupCard(l) {
+      const g = l.group, sibs = l.parent.children.filter(c => c.count);
+      const memb = l.members.map(m => `<span class="m${hits.has(m) ? ' hit' : ''}" data-i="${m.i}">${esc(m.name)}</span>`).join('');
+      return `<section class="gcard" aria-label="קבוצה ${esc(g.code)}">` +
+        `<div class="gc-head"><i class="g-dot" style="${dot(l.key)}"></i><span class="gc-code">${esc(g.code)}</span>` +
+        `<h3 class="gc-name">${esc(g.trait)}</h3><span class="gc-count">${l.count} רשויות</span>` +
+        `<span class="gc-actions"><button type="button" class="chip" data-act="close" aria-label="סגירת הקבוצה">✕</button></span></div>` +
+        `<div class="gc-path"><span><span class="t-dim">רגל 1:</span> ${baseText(l.parent.base.name)}</span><span class="t-dim">›</span>` +
+        `<span><span class="t-dim">רגליים 2–3:</span> קבוצה ${l.path[1] + 1} מתוך ${sibs.length}</span></div>` +
+        profile(g) +
+        `<p class="cl-sector"><span class="t-dim">מגזר, לתיאור בלבד:</span> ${g.arab} רשויות ערביות, ${g.haredi} חרדיות</p>` +
+        `<div class="g-members">${memb}</div></section>`;
+    }
+
+    function render() {
+      const onPath = new Set(sel ? [sel, parentKey(sel), ''] : []);
+      const shown = leaves.filter(l => l.count);
+      const colOf = new Map(shown.map((l, c) => [l.key, c + 2])); // column 1 holds the level names
+      const cols = nd => {
+        const cs = (nd.children ? nd.children : [nd]).map(l => colOf.get(l.key)).filter(Boolean);
+        return nd === root ? `2 / ${shown.length + 2}` : `${Math.min(...cs)} / ${Math.max(...cs) + 1}`;
+      };
+      const label = (row, L) => `<div class="vt-label fixed" style="grid-row:${row};grid-column:1">` +
+        `<span class="vt-theme">${esc(L.label)}</span><span class="vt-col">${esc(L.sub)}</span>${fitChip(L)}</div>`;
+      let html = `<div class="tree-scroll"><div class="vtree" style="--leaves:${shown.length}"><svg class="links" aria-hidden="true"></svg>` +
+        `<div class="tn-cell" style="grid-row:1;grid-column:${cols(root)}"><div class="tn tn-root${sel ? ' onpath' : ''}" data-key=""><b>${root.count}</b><span class="tn-n">רשויות</span></div></div>` +
+        label(2, L1) + label(3, L2);
+      for (const nd of root.children) {
+        if (!nd.count) continue;
+        html += `<div class="tn-cell" style="grid-row:2;grid-column:${cols(nd)}"><div class="tn${onPath.has(nd.key) ? ' onpath' : ''}" data-key="${nd.key}">` +
+          `<span class="tn-lab">${baseText(nd.base.short)}</span><span class="tn-n">${nd.count}</span></div></div>`;
+      }
+      for (const l of shown) {
+        html += `<button type="button" class="tn leaf${l.key === sel ? ' sel' : ''}" data-key="${l.key}" style="grid-row:3;grid-column:${cols(l)};${dot(l.key)}" aria-pressed="${l.key === sel}">` +
+          `<span class="leaf-code">${esc(l.group.code)}</span><span class="tn-lab">${esc(l.group.trait)}</span><span class="tn-n">${l.count}</span></button>`;
+      }
+      html += '</div></div>';
+      html += sel ? groupCard(byKey.get(sel)) : '<p class="gcard-empty">לחצו על אחת הקבוצות בתחתית העץ כדי לראות אילו רשויות יש בה ובמה היא שונה משאר קבוצת הבסיס</p>';
+      const scrolled = $('.tree-scroll', tv)?.scrollLeft || 0;
+      tv.innerHTML = html;
+      $('.tree-scroll', tv).scrollLeft = scrolled;
+      markHits();
+      drawLinks();
+    }
+    const drawLinks = () => drawTreeLinks($('.vtree', tv), T, new Set(sel ? [sel, parentKey(sel)] : []));
+
+    // Light up a node, its ancestors and everything under it; dim the rest.
+    function focusTree(key) {
+      tv.classList.toggle('focus', key != null);
+      if (key == null) return;
+      const anc = new Set([key, parentKey(key), '']);
+      const on = k => anc.has(k) || key === '' || k.startsWith(key + '.');
+      tv.querySelectorAll('[data-key]').forEach(el => el.classList.toggle('on', on(el.dataset.key)));
+    }
+
+    function select(key) {
+      sel = key;
+      render();
+      const card = key != null && $('.gcard', tv);
+      if (card) card.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+
+    // the page's search: an authority of the dashboard by its id, one that is not in it by name
+    function applySearch() {
+      hits = new Set(members.filter(m => (m.a ? searchIds.has(m.id) : !!searchQ && m.name.includes(searchQ))));
+      markHits();
+    }
+    function markHits() {
+      tv.querySelectorAll('.m').forEach(el => el.classList.toggle('hit', hits.has(members[Number(el.dataset.i)])));
+      const keys = new Set();
+      for (const l of leaves) if (l.members.some(m => hits.has(m))) { keys.add(l.key); keys.add(l.parent.key); }
+      tv.querySelectorAll('.tn').forEach(el => el.classList.toggle('has-hit', keys.has(el.dataset.key)));
+    }
+    // Enter in the search: the first group with a match opens. Returns its card, to flash.
+    function searchEnter() {
+      const l = leaves.find(x => x.members.some(m => hits.has(m)));
+      if (!l) return null;
+      select(l.key);
+      return $('.gcard', tv);
+    }
+
+    function tipOf(el) {
+      const m = el.closest('.m');
+      if (m) {
+        const mb = members[Number(m.dataset.i)], a = mb.a;
+        const lines = a ? ['municipal_status', 'pop_total', 'density_built'].filter(k => COL[k])
+          .map(k => `<br><span class="t-dim">${esc(COL[k].short)}:</span> ${esc(fmt(a.v[COL[k].idx], COL[k]))}`).join('')
+          : '<br><span class="t-dim">לא בטבלת הרשויות של הדשבורד</span>';
+        return `<b>${esc(mb.name)}</b>${lines}`;
+      }
+      const nd = byKey.get(el.closest('.tn')?.dataset.key);
+      if (!nd) return null;
+      if (nd === root) return `<b>כל הרשויות</b> · ${nd.count}`;
+      if (nd.base) return `<b>קבוצת בסיס ${nd.base.n}</b> · ${nd.count} רשויות<br>${esc(nd.base.name)}`;
+      return `<b>קבוצה ${esc(nd.group.code)}</b> · ${nd.count} רשויות<br>${esc(nd.group.trait)}` +
+        `<br><span class="t-dim">${nd.key === sel ? 'לחיצה סוגרת את הקבוצה' : 'לחיצה מציגה את הרשויות בקבוצה'}</span>`;
+    }
+
+    // ---------- events ----------
+    // "?"-like figures (the fit chips, the profile rows) explain themselves on hover, focus or tap
+    const helpTip = e => {
+      const b = e.target.closest('[data-help]');
+      if (!b) return;
+      const r = b.getBoundingClientRect();
+      showTip(esc(b.dataset.help), r.left, r.bottom);
+    };
+    ['pointerover', 'focusin', 'click'].forEach(t => host.addEventListener(t, helpTip));
+    host.addEventListener('pointerout', e => { if (e.target.closest('[data-help]')) hideTip(); });
+    host.addEventListener('focusout', hideTip);
+
+    tv.addEventListener('pointerover', e => {
+      const el = e.target.closest('.tn');
+      focusTree(el ? el.dataset.key : null);
+    });
+    tv.addEventListener('pointerleave', () => { focusTree(null); hideTip(); });
+    tv.addEventListener('pointermove', e => {
+      if (e.target.closest('[data-help]')) return;
+      const html = tipOf(e.target);
+      if (html) showTip(html, e.clientX, e.clientY); else hideTip();
+    });
+    tv.addEventListener('click', e => {
+      if (e.target.closest('[data-act="close"]')) { select(null); return; }
+      const el = e.target.closest('.tn.leaf');
+      if (el) select(sel === el.dataset.key ? null : el.dataset.key);
+    });
+    // branches slide with a sideways scroll, so their links follow
+    let linksRaf = 0;
+    const relink = () => { if (!linksRaf) linksRaf = requestAnimationFrame(() => { linksRaf = 0; drawLinks(); }); };
+    tv.addEventListener('scroll', relink, { capture: true, passive: true });
+    new ResizeObserver(relink).observe(tv);
+    // a base group's rule lights its branch
+    const rules = $('.cl-rules', host);
+    rules.addEventListener('pointerover', e => { const li = e.target.closest('li[data-key]'); focusTree(li ? li.dataset.key : null); });
+    rules.addEventListener('pointerleave', () => focusTree(null));
+
+    render();
+    applySearch();
+    return {
+      show: drawLinks, // the tab was hidden: its links were not drawn
+      applySearch, searchEnter,
+      hitCount: () => hits.size,
+    };
+  }
+
   // ---------- the page ----------
   // The divisions, one under the other (`divisions`, in page order). The search, the score and
   // the divisions ranked by it sit in the top bar and apply to all of them; the URL hash keeps
-  // the lot across reloads and links.
+  // the lot across reloads and links. The closed groups are a tab of their own (`tab`), with
+  // the same search.
   const divisions = [];
-  let searchIds = new Set();
+  let searchIds = new Set(), searchQ = '';
+  let tab = 'build', closedView = null;
   const VIEW_KEY = 'mashah-view';
   function rememberedView() {
     try { return localStorage.getItem(VIEW_KEY) || 'tree'; } catch (e) { return 'tree'; } // storage blocked
@@ -3573,15 +3834,64 @@
   function wireSearch() {
     const search = $('#search');
     search.addEventListener('input', () => {
-      const q = search.value.trim();
+      const q = searchQ = search.value.trim();
       searchIds = new Set(q ? AUTH.filter(a => a.name.includes(q)).map(a => a.id) : []);
-      $('#search-n').textContent = q ? (searchIds.size ? String(searchIds.size) : 'אין') : '';
       divisions.forEach(dv => dv.applySearch());
+      closedView?.applySearch();
+      syncSearchCount();
     });
     search.addEventListener('keydown', e => {
       if (e.key !== 'Enter') return;
-      const first = divisions.map(dv => dv.searchEnter()).find(Boolean);
+      const first = tab === 'closed' ? closedView?.searchEnter() : divisions.map(dv => dv.searchEnter()).find(Boolean);
       if (first) flash(first);
+    });
+  }
+  // the matches in the tab on show
+  function syncSearchCount() {
+    const n = tab === 'closed' && closedView ? closedView.hitCount() : searchIds.size;
+    $('#search-n').textContent = searchQ ? (n ? String(n) : 'אין') : '';
+  }
+
+  // ---------- the tabs: the divisions («עץ קבוצות דומים») and the closed groups ----------
+  function setTab(t) {
+    if (t !== 'closed' || !CLOSED) t = 'build';
+    tab = t;
+    const closed = t === 'closed';
+    document.body.classList.toggle('tab-closed', closed); // the score and the ranking are the divisions'
+    $('#divisions').hidden = closed;
+    $('#div-add').hidden = closed;
+    $('#closed').hidden = !closed;
+    $('#subtabs').querySelectorAll('[data-tab]').forEach(b => {
+      const on = b.dataset.tab === t;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    hideTip();
+    if (closed) {
+      closedView ||= createClosedView(CLOSED, $('#closed'));
+      closedView.show();
+    } else {
+      divisions.forEach(dv => dv.redraw()); // their links and maps were not drawn while hidden
+    }
+    syncSearchCount();
+    pageChanged();
+  }
+  function wireTabs() {
+    const bar = $('#subtabs');
+    if (!CLOSED) bar.querySelector('[data-tab="closed"]').hidden = true;
+    bar.addEventListener('click', e => {
+      const b = e.target.closest('button[data-tab]');
+      if (b && b.dataset.tab !== tab) setTab(b.dataset.tab);
+    });
+    // the arrows move between the tabs, as in any tab list
+    bar.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const tabs = [...bar.querySelectorAll('button[data-tab]:not([hidden])')];
+      const next = tabs[(tabs.findIndex(b => b.dataset.tab === tab) + 1) % tabs.length];
+      setTab(next.dataset.tab);
+      next.focus();
+      e.preventDefault();
     });
   }
 
@@ -3601,6 +3911,7 @@
     if (IN_ARTIFACT) return;
     const o = { divisions: divisions.map(dv => dv.hashEntry()) };
     if (scoring.mode === 'target') o.score = { target: scoring.col, scale: scoring.scale };
+    if (tab === 'closed') o.tab = 'closed';
     try { history.replaceState(null, '', '#' + encodeURIComponent(JSON.stringify(o))); } catch (e) { /* file:// in some browsers */ }
   }
   function readHash() {
@@ -3635,12 +3946,16 @@
   }
 
   // ---------- init ----------
-  $('#title').title = `${AUTH.length} רשויות · הנתונים עודכנו ב-${String(D.built).split('-').reverse().join('.')}`;
-  const start = fromHash(readHash());
+  const dateText = d => String(d).split('-').reverse().join('.');
+  $('#tab-build').title = `${AUTH.length} רשויות · הנתונים עודכנו ב-${dateText(D.built)}`;
+  if (CLOSED) $('#tab-closed').title = `החלוקה החדשה: בסיס, ובתוכו אשכולות של רגליים 2–3 · עודכנה ב-${dateText(CLOSED.built)}`;
+  const hash = readHash();
+  const start = fromHash(hash);
   setTarget();
   wireScoring();
   syncScoring();
   wireSearch();
+  wireTabs();
   wireAdd();
   wireImport();
   wireSaved();
@@ -3650,6 +3965,7 @@
   new ResizeObserver(() => document.documentElement.style.setProperty('--head-h', $('#topbar').offsetHeight + 'px'))
     .observe($('#topbar'));
   start.forEach(x => addDivision(x.st, x.source));
+  setTab(hash && hash.tab);
   // web fonts change text widths, which moves the branch ends and the map labels
-  document.fonts?.ready.then(() => divisions.forEach(dv => dv.redraw()));
+  document.fonts?.ready.then(() => { divisions.forEach(dv => dv.redraw()); closedView?.show(); });
 })();
