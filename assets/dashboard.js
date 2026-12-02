@@ -24,11 +24,20 @@
   // URL.
   const IN_ARTIFACT = !!window.MASHAH_ARTIFACT;
   // The tree's stages, in the order the user sets: one per characteristic, offering only its
-  // own columns, and an optional extra stage that offers every column. A stage is known by its
-  // slot: the characteristic's key, or EXTRA.
+  // own columns, and up to two optional extra stages that offer every column, including one
+  // another stage already splits on (leg 1 of the new division splits population twice). A
+  // stage is known by its slot: the characteristic's key, or one of EXTRAS.
   const THEMES = D.themes;
-  const EXTRA = 'EXTRA';
-  const SLOT_LABEL = { ...Object.fromEntries(THEMES.map(t => [t.key, t.label])), [EXTRA]: 'פרמטר נוסף' };
+  const EXTRAS = ['EXTRA', 'EXTRA2'];
+  const isExtra = slot => EXTRAS.includes(slot);
+  const SLOT_LABEL = {
+    ...Object.fromEntries(THEMES.map(t => [t.key, t.label])), EXTRA: 'פרמטר נוסף', EXTRA2: 'פרמטר נוסף שני',
+  };
+  const SLOT_THE = { EXTRA: 'הפרמטר הנוסף', EXTRA2: 'הפרמטר הנוסף השני' }; // for "remove ..."
+  const ADD_HINT = {
+    EXTRA: 'לא חובה. לחצו כאן כדי להוסיף פרמטר חלוקה מתוך כל העמודות',
+    EXTRA2: 'לא חובה. עוד פרמטר מכל העמודות, גם עמודה שכבר יש בחלוקה, למשל סף נוסף בענף אחד',
+  };
   const AUTH = D.authorities;
   const COLS = D.columns;
   const COL = {};
@@ -155,25 +164,22 @@
     return R[Math.round(i * (R.length - 1) / (n - 1))];
   }
 
-  function segLabels(col, ts) {
+  // The words for the values lo <= v < hi of a column.
+  function rangeLabel(col, lo, hi) {
     if (col.discrete) {
-      const out = [];
-      let lo = -Infinity;
-      for (let s = 0; s <= ts.length; s++) {
-        const hi = s < ts.length ? ts[s] : Infinity;
-        const cs = col.cats.filter(c => c >= lo && c < hi).map(c => col.categories[String(c)] ?? c);
-        // categories without an order (kind 'category') are listed; ordered ones give a range
-        out.push(!cs.length ? 'ריק' : cs.length <= 2 || col.kind === 'category' ? cs.join(', ') : `${cs[0]} עד ${cs[cs.length - 1]}`);
-        lo = hi;
-      }
-      return out;
+      const cs = col.cats.filter(c => c >= lo && c < hi).map(c => col.categories[String(c)] ?? c);
+      // categories without an order (kind 'category') are listed; ordered ones give a range
+      return !cs.length ? 'ריק' : cs.length <= 2 || col.kind === 'category' ? cs.join(', ') : `${cs[0]} עד ${cs[cs.length - 1]}`;
     }
-    if (!ts.length) return ['ללא פיצול'];
+    if (!(lo < hi)) return 'ריק';
     const f = v => fmt(v, col);
-    return Array.from({ length: ts.length + 1 }, (_, s) =>
-      s === 0 ? `פחות מ-${f(ts[0])}`
-        : s === ts.length ? `${f(ts[s - 1])} ומעלה`
-          : `${f(ts[s - 1])} עד ${f(ts[s])}`);
+    return lo === -Infinity ? `פחות מ-${f(hi)}` : hi === Infinity ? `${f(lo)} ומעלה` : `${f(lo)} עד ${f(hi)}`;
+  }
+  // The range of segment s of the thresholds ts.
+  const segRange = (ts, s) => [s ? ts[s - 1] : -Infinity, s < ts.length ? ts[s] : Infinity];
+  function segLabels(col, ts) {
+    if (!col.discrete && !ts.length) return ['ללא פיצול'];
+    return Array.from({ length: ts.length + 1 }, (_, s) => rangeLabel(col, ...segRange(ts, s)));
   }
 
   // ---------- group names: the step taken at each stage, in words ----------
@@ -191,14 +197,15 @@
     4: [['low', true], ['low'], ['high'], ['high', true]],
     5: [['low', true], ['low'], ['mid'], ['high'], ['high', true]],
   };
-  function stepName({ col, label, s, n, ts }) {
+  function stepName({ col, label, s, n, ts, range }) {
     const nm = col.naming || {};
-    if (nm.cats && col.discrete) {
-      const lo = s ? ts[s - 1] : -Infinity, hi = s < ts.length ? ts[s] : Infinity;
+    if (nm.cats && col.discrete && (range || ts)) {
+      const [lo, hi] = range || segRange(ts, s);
       const cs = col.cats.filter(c => c >= lo && c < hi);
       if (cs.length === 1 && nm.cats[String(cs[0])]) return nm.cats[String(cs[0])];
     }
-    const rank = RANKS[n] && RANKS[n][s];
+    // a merged step (range) has no rank among its siblings
+    const rank = !range && RANKS[n] && RANKS[n][s];
     if (!nm.noun || !rank) return `${col.short}: ${label}`; // more than 5 segments: say the range
     let word = rank[0];
     if (nm.scale === 'size') word = { low: 'small', high: 'large' }[word] || word;
@@ -442,17 +449,18 @@
   const scaleType = S => S.scale || COL[S.col].defaultScale;
 
   // Levels are in tree order. A level goes to the stage of its column's characteristic, or to
-  // the extra stage when it says `extra: true` or that stage is taken. Unused stages follow.
+  // the first free extra stage when it says `extra: true` or that stage is taken. Unused
+  // characteristic stages follow.
   function stateFromConfig(cfg) {
     const st = {
       min: Number(cfg.min_group_size) > 0 ? Math.round(Number(cfg.min_group_size)) : 15,
       stages: [],
     };
-    const free = new Set([...THEMES.map(t => t.key), EXTRA]);
+    const free = new Set([...THEMES.map(t => t.key), ...EXTRAS]);
     for (const c of cfg.levels || []) {
       const col = c && COL[c.column];
       if (!col) continue;
-      const slot = !c.extra && free.has(col.theme) ? col.theme : free.has(EXTRA) ? EXTRA : null;
+      const slot = !c.extra && free.has(col.theme) ? col.theme : EXTRAS.find(x => free.has(x)) ?? null;
       if (!slot) continue;
       free.delete(slot);
       const S = emptyStage(slot);
@@ -515,14 +523,26 @@
     return { st, act, rows, leaves: rows[rows.length - 1], unassigned, byKey, total: root.count };
   }
 
-  // Steps that actually split, from the root down to the node.
+  // Steps that actually split, from the root down to the node. A column of thresholds split on
+  // again further down (by an extra stage) makes one step, at its last split, for the range both
+  // leave: "15,000 עד 60,000", not "large · ... · small". The group list names a group by its
+  // last step, which so stays the step that sets it apart from its siblings.
   function pathSteps(node) {
     const steps = [];
     for (let nd = node; nd.parent; nd = nd.parent) {
       const p = nd.parent;
       if (p.n > 1) steps.unshift({ col: p.stage.col, label: p.labels[nd.seg], s: nd.seg, n: p.n, ts: p.ts });
     }
-    return steps;
+    const out = [];
+    for (const st of steps) {
+      const k = st.ts ? out.findIndex(o => (o.ts || o.range) && o.col === st.col) : -1;
+      if (k < 0) { out.push(st); continue; }
+      const [o] = out.splice(k, 1);
+      const [lo1, hi1] = o.range || segRange(o.ts, o.s), [lo2, hi2] = segRange(st.ts, st.s);
+      const range = [Math.max(lo1, lo2), Math.min(hi1, hi2)];
+      out.push({ col: st.col, label: rangeLabel(st.col, ...range), range });
+    }
+    return out;
   }
 
   function exportConfig(st, T) {
@@ -531,7 +551,7 @@
       levels: T.act.map((A, d) => {
         const cat = isCatCol(A.col);
         const o = cat ? { column: A.S.col, groups: partOut(A.col, partOf(A.col, A.S.shared)) } : { column: A.S.col, thresholds: tsOf(A.S.shared) };
-        if (A.slot === EXTRA) o.extra = true;
+        if (isExtra(A.slot)) o.extra = true;
         if (A.S.scale && A.S.scale !== A.col.defaultScale) o.scale = A.S.scale;
         if (A.S.mode === 'branch' && d > 0) {
           o.branches = {};
@@ -868,18 +888,20 @@
 
     // Per-branch thresholds are keyed by the branches above, so a stage whose stages above
     // change (by a move, an added or a removed stage) goes back to one shared list.
+    // Stages are compared as objects, since removing an extra stage renames the one after it.
     function changeStages(mutate) {
       const above = () => {
         const out = new Map(), seen = [];
-        for (const S of state.stages) { out.set(S.slot, seen.join('>')); if (S.col) seen.push(S.slot); }
+        for (const S of state.stages) { out.set(S, seen.slice()); if (S.col) seen.push(S); }
         return out;
       };
+      const same = (a, b) => !!a && a.length === b.length && a.every((x, k) => x === b[k]);
       const before = above();
       mutate();
       const after = above();
       let any = false;
       for (const S of state.stages) {
-        if (S.mode === 'branch' && before.get(S.slot) !== after.get(S.slot)) { S.mode = 'shared'; S.branches = new Map(); any = true; }
+        if (S.mode === 'branch' && !same(before.get(S), after.get(S))) { S.mode = 'shared'; S.branches = new Map(); any = true; }
       }
       if (any) toast('הספים לפי ענף אופסו בשלבים שהשלבים מעליהם השתנו');
       updateAll();
@@ -1424,7 +1446,7 @@
     // One line for a folded card: the column and its thresholds.
     function stageSummary(i, T) {
       const S = stageOf(state, i);
-      if (!S.col) return i === EXTRA ? 'בחרו עמודה' : 'ללא פיצול';
+      if (!S.col) return isExtra(i) ? 'בחרו עמודה' : 'ללא פיצול';
       const col = COL[S.col], depth = T.act.findIndex(A => A.slot === i);
       const cat = isCatCol(col);
       const list = ts => (!ts.length ? 'ללא ספים' : col.discrete ? segLabels(col, ts).join(' / ') : ts.map(t => fmt(t, col)).join(', '));
@@ -1442,8 +1464,8 @@
 
     function buildStages() {
       const host = $d('.params');
-      [...THEMES.map(t => t.key), EXTRA].forEach(i => {
-        const label = SLOT_LABEL[i], extra = i === EXTRA;
+      [...THEMES.map(t => t.key), ...EXTRAS].forEach(i => {
+        const label = SLOT_LABEL[i], extra = isExtra(i);
         const el = document.createElement('section');
         el.className = 'panel stage' + (extra ? ' extra' : '');
         el.dataset.slot = i;
@@ -1456,7 +1478,7 @@
               <svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>
               <span class="stage-sum"></span>
             </button></h3>
-            ${extra ? '<button type="button" class="stage-x" title="הסרת הפרמטר הנוסף" aria-label="הסרת הפרמטר הנוסף">✕</button>' : ''}
+            ${extra ? `<button type="button" class="stage-x" title="הסרת ${SLOT_THE[i]}" aria-label="הסרת ${SLOT_THE[i]}">✕</button>` : ''}
           </div>
           <div class="stage-body" id="stage-body-${u}-${i}">
             <div class="stage-pick">
@@ -1498,11 +1520,7 @@
           ui.grip.focus();
         });
         $('.stage-x', el)?.addEventListener('click', () => {
-          if (openStage === EXTRA) openStage = null;
-          ui.rows.forEach(r => r.el.remove());
-          ui.rows.clear();
-          ui.scaleSig = '';
-          changeStages(() => { state.stages = state.stages.filter(S => S.slot !== EXTRA); });
+          removeExtra(i);
           $d('.stage-add').focus();
         });
         ui.sel.addEventListener('change', () => setColumn(i, ui.sel.value));
@@ -1535,33 +1553,56 @@
         ui.info.addEventListener('blur', hideTip);
       });
 
-      // the optional extra stage starts as a dashed "add" card at the end of the list
+      // each optional extra stage starts as a dashed "add" card at the end of the list
       const add = document.createElement('button');
       add.type = 'button';
       add.className = 'stage-add';
-      add.innerHTML = '<span class="sa-plus" aria-hidden="true">+</span><span class="sa-text"><b>פרמטר נוסף</b>' +
-        '<span>לא חובה. לחצו כאן כדי להוסיף פרמטר חלוקה מתוך כל העמודות</span></span>';
+      add.innerHTML = '<span class="sa-plus" aria-hidden="true">+</span><span class="sa-text"><b class="sa-name"></b>' +
+        '<span class="sa-hint"></span></span>';
       host.appendChild(add);
       add.addEventListener('click', () => {
-        if (stageOf(state, EXTRA)) return;
-        state.stages.push(emptyStage(EXTRA)); // no column yet, so nothing below it changes
-        openStage = EXTRA;
+        const i = EXTRAS.find(x => !stageOf(state, x));
+        if (!i) return;
+        state.stages.push(emptyStage(i)); // no column yet, so nothing below it changes
+        openStage = i;
         updateAll();
-        const sel = stageUI.get(EXTRA).sel;
+        const sel = stageUI.get(i).sel;
         sel.focus();
         try { sel.showPicker(); } catch (e) { /* the browser cannot open the list from script */ }
       });
     }
 
-    // Cards follow state.stages; the extra card shows only once it is added, the "add" card until then.
+    // An extra stage goes. The extras keep their names in order, so when the first goes the second
+    // becomes the first; their cards are drawn again from scratch.
+    function removeExtra(i) {
+      const open = openStage != null && openStage !== i ? stageOf(state, openStage) : null;
+      EXTRAS.forEach(x => {
+        const ui = stageUI.get(x);
+        ui.rows.forEach(r => r.el.remove());
+        ui.rows.clear();
+        ui.scaleSig = '';
+        ui.opt.hidden = true;
+      });
+      changeStages(() => {
+        state.stages = state.stages.filter(S => S.slot !== i);
+        state.stages.filter(S => isExtra(S.slot)).forEach((S, k) => { S.slot = EXTRAS[k]; });
+        openStage = open ? open.slot : null;
+      });
+    }
+
+    // Cards follow state.stages; an extra card shows only once it is added, the "add" card while
+    // an extra stage is still free.
     function syncStageOrder() {
       if (reordering) return;
-      const host = $d('.params'), add = $d('.stage-add'), extraUI = stageUI.get(EXTRA);
-      const hasExtra = !!stageOf(state, EXTRA);
-      extraUI.el.hidden = !hasExtra;
-      add.hidden = hasExtra;
-      const want = [...state.stages.map(S => stageUI.get(S.slot).el), add];
-      if (!hasExtra) want.push(extraUI.el);
+      const host = $d('.params'), add = $d('.stage-add');
+      const free = EXTRAS.filter(x => !stageOf(state, x));
+      EXTRAS.forEach(x => { stageUI.get(x).el.hidden = free.includes(x); });
+      add.hidden = !free.length;
+      if (free.length) {
+        $('.sa-name', add).textContent = SLOT_LABEL[free[0]];
+        $('.sa-hint', add).textContent = ADD_HINT[free[0]];
+      }
+      const want = [...state.stages.map(S => stageUI.get(S.slot).el), add, ...free.map(x => stageUI.get(x).el)];
       const cur = [...host.children];
       if (want.some((el, n) => cur[n] !== el)) want.forEach(el => host.appendChild(el));
     }
@@ -1657,18 +1698,10 @@
       }
     }
 
-    let usedSig = '';
+    // A column may be split on in more than one stage: the extra stages offer every column, so a
+    // later stage can cut a column of an earlier one again, in some branches only.
     function renderStages(T, gains) {
       syncStageOrder();
-      // a column already split on in one stage is greyed out in the others
-      const used = new Map(state.stages.filter(S => S.col).map(S => [S.col, S.slot]));
-      const sig = [...used].join();
-      if (sig !== usedSig) {
-        usedSig = sig;
-        stageUI.forEach(ui => ui.sel.querySelectorAll('option:not(.opt-sub)').forEach(o => {
-          o.disabled = !!o.value && used.has(o.value) && used.get(o.value) !== ui.i;
-        }));
-      }
       for (const S of state.stages) {
         const i = S.slot, ui = stageUI.get(i), open = openStage === i;
         ui.el.classList.toggle('open', open);
@@ -3154,7 +3187,7 @@
     const skipped = known.length - st.stages.filter(S => S.col).length;
     const notes = [];
     if (unknown.length) notes.push(`דולגו עמודות שלא קיימות בנתונים: ${unknown.join(', ')}`);
-    if (skipped) notes.push(`${skipped === 1 ? 'שלב אחד דולג' : `${skipped} שלבים דולגו`}: יש מקום לשלב אחד לכל מאפיין ולפרמטר נוסף אחד`);
+    if (skipped) notes.push(`${skipped === 1 ? 'שלב אחד דולג' : `${skipped} שלבים דולגו`}: יש מקום לשלב אחד לכל מאפיין ולשני פרמטרים נוספים`);
     return { st, notes };
   }
 
