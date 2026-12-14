@@ -202,6 +202,25 @@
   .mg-screens button:hover{color:var(--blue)}
   .mg-screens button.on{color:var(--n5);font-weight:700;border-bottom-color:var(--blue)}
 
+  /* מסך הסברי הנושאים */
+  #expList{display:flex;flex-direction:column;gap:18px}
+  .exp-theme > h2{display:flex;align-items:baseline;gap:10px}
+  .exp-theme > h2 .hint{font-size:12px;color:var(--n3);font-weight:400}
+  .exp-sub{margin-top:18px;padding-top:14px;border-top:1px solid var(--n2)}
+  .exp-sub > h3{font-size:14px;font-weight:700;color:var(--n5);margin:0 0 8px}
+  .exp-item{margin-top:8px}
+  .exp-tx{
+    display:block;width:100%;box-sizing:border-box;resize:vertical;
+    font:inherit;font-size:13.5px;line-height:1.65;color:var(--n5);
+    border:1px solid var(--n2);border-radius:9px;padding:10px 12px;background:#fff;
+  }
+  .exp-tx:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(6,136,202,.15)}
+  .exp-item.dirty .exp-tx{border-color:#E0A33A;background:#FFFCF5}
+  .exp-foot{display:flex;align-items:center;gap:10px;margin-top:7px;flex-wrap:wrap}
+  .exp-meta{font-size:11.5px;color:var(--n3);margin-inline-end:auto}
+  .exp-def{color:#B26A00}
+  .exp-save[disabled]{opacity:.45;cursor:default}
+
   /* ===== מסך ראשי ===== */
   .mg-kpis{grid-template-columns:repeat(4,1fr);margin-bottom:22px}
   @media (max-width:900px){.mg-kpis{grid-template-columns:repeat(2,1fr)}}
@@ -271,6 +290,7 @@
     <button type="button" data-s="ind">מדדים</button>
     <button type="button" data-s="pot">פוטנציאל מדדים</button>
     <button type="button" data-s="tsk">משימות</button>
+    <button type="button" data-s="exp">הסברי נושאים</button>
   </div>
 
   <div class="page-head">
@@ -440,6 +460,11 @@
     </div>
   </section>
 
+  <!-- ===== מסך הסברי הנושאים ===== -->
+  <section id="scr_exp" hidden>
+    <div id="expList"></div>
+  </section>
+
   <div class="foot">
     מצפן רשויות מקומיות · מסך ניהול · הנתונים נשמרים בגיליון התשובות של הסדנה
   </div>
@@ -476,7 +501,8 @@
 <div class="toast" id="toast"></div>
 
 <script src="assets/data.js?v=20261214-2"></script>
+<script src="assets/themes_info.js?v=20261214-6"></script>
 <script src="assets/collect.js?v=20261116-1"></script>
-<script src="assets/manage.js?v=20261116-1"></script>
+<script src="assets/manage.js?v=20261214-6"></script>
 </body>
 </html>

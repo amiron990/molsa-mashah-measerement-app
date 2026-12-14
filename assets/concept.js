@@ -1672,6 +1672,26 @@
     }).catch(function () { /* אין רשת או שהלשונית ריקה — data.js ממשיך לשמש */ });
   }
 
+  /**
+   * ההסברים לנושאים ולתתי הנושאים מלשונית «הסברי נושאים» — הנוסח שנערך במסך הניהול.
+   * גובר על themes_info.js, שנשאר לפריט שאין לו שורה בגיליון ולמקרה שאין רשת.
+   */
+  function refreshThemeInfo() {
+    var C = window.KYD && KYD.collect;
+    if (!C || !C.enabled() || !C.post || typeof THEME_INFO === 'undefined') return;
+    C.post({ action: 'themeInfo' }).then(function (r) {
+      if (!r || !r.explanations || !r.explanations.length) return;
+      r.explanations.forEach(function (e) {
+        var sub = SUB_RENAMES[e.sub] || e.sub;
+        var t = THEME_INFO[e.theme] || (THEME_INFO[e.theme] = { desc: '', subs: {} });
+        if (sub) (t.subs = t.subs || {})[sub] = e.desc;
+        else t.desc = e.desc;
+      });
+      if ($('#tree')) renderTree();
+      if ($('#list')) renderList();
+    }).catch(function () { /* השרת עוד בגרסה קודמת, או אין רשת — themes_info.js ממשיך לשמש */ });
+  }
+
   /** סינון ראשוני מהכתובת — מגיע מלחיצה על תת נושא בעץ שבמסך תפיסת המדידה */
   function readQuery() {
     var qs = window.location.search;
@@ -1763,6 +1783,7 @@
     }
 
     refreshFromSheet();
+    refreshThemeInfo();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

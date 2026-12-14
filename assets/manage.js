@@ -26,6 +26,8 @@
     who: '', pass: '',
     ind: [], cmt: [], chg: [], lists: {}, score: {},
     pot: [], pcmt: [], tsk: [],
+    exp: [],         /* שורות לשונית «הסברי נושאים» */
+    expDraft: {},    /* נוסח שנערך ועוד לא נשמר, לפי expKey — שורד בנייה מחדש של המסך */
     screen: 'home', view: 'ind', pview: 'pot',
     sel: null,       /* { kind, id } של הפריט הפתוח בחלונית; id ריק = חדש */
     openOnly: false, noRefOnly: false, popenOnly: false, lateOnly: false,
@@ -126,7 +128,8 @@
     home: { title: 'ניהול — מסך ראשי', tag: 'תמונת מצב של המדדים, המדדים הפוטנציאליים והמשימות הפתוחות.' },
     ind: { title: 'ניהול מדדים', tag: 'המדדים, ההערות והחלטות הצוות — כולם בגיליון אחד. כל שינוי נרשם ביומן עם השם, המועד והסיבה.' },
     pot: { title: 'ניהול פוטנציאל מדדים', tag: 'מדדים שנבחנים לפני כניסה למפה — מהבחינה הראשונית ועד האישור העסקי. אותה שיטה כמו המדדים: הערות, החלטות ויומן.' },
-    tsk: { title: 'ניהול משימות', tag: 'משימות הצוות, הגורם לביצוע ומועד היעד. כל שינוי נרשם ביומן.' }
+    tsk: { title: 'ניהול משימות', tag: 'משימות הצוות, הגורם לביצוע ומועד היעד. כל שינוי נרשם ביומן.' },
+    exp: { title: 'הסברי נושאים ותתי נושאים', tag: 'ההסברים העסקיים שמוצגים ב-i ובמסך ההסברים המתודולוגיים. נשמרים בלשונית «הסברי נושאים», וכל שינוי נרשם ביומן עם הנוסח הקודם.' }
   };
 
   /* ---------- עזרים ---------- */
@@ -167,7 +170,8 @@
     addComment: 'שומר הערה…',
     updateComment: 'מעדכן הערה…',
     ingest: 'מושך הערות מהסדנה…',
-    'export': 'מייצא…'
+    'export': 'מייצא…',
+    saveExplanation: 'שומר הסבר…'
   };
 
   function busy(on, msg) {
@@ -297,6 +301,8 @@
       if (r.potentials) S.pot = r.potentials;
       if (r.potComments) S.pcmt = r.potComments;
       if (r.tasks) S.tsk = r.tasks;
+      if (r.explanations) S.exp = r.explanations;
+      if (r.explanation) mergeExp(r.explanation);
       if (r.scores) S.score = r.scores;
       if (r.changes) S.chg = r.changes;
       if (r.lists) S.lists = r.lists;
@@ -1146,9 +1152,11 @@
     $('cPot').textContent = S.pot.length || '';
     $('cPcmt').textContent = S.pcmt.length || '';
 
-    ['home', 'ind', 'pot', 'tsk'].forEach(function (s) {
+    ['home', 'ind', 'pot', 'tsk', 'exp'].forEach(function (s) {
       $('scr_' + s).hidden = S.screen !== s;
     });
+
+    if (S.screen === 'exp') renderExp();
 
     if (S.screen === 'home') renderHome();
 
@@ -1178,6 +1186,104 @@
     }
 
     if (S.screen === 'tsk') renderTsk();
+  }
+
+  /* ---------- הסברי נושאים ותתי נושאים ----------
+     פריט לכל נושא ולכל תת נושא שבמפה (THEMES שב-data.js). הנוסח הוא השורה בגיליון,
+     ואם אין עדיין שורה — נוסח ברירת המחדל מ-assets/themes_info.js, עם סימון. */
+
+  function expKey(theme, sub) { return theme + '§' + (sub || ''); }
+
+  function expRow(theme, sub) {
+    for (var i = 0; i < S.exp.length; i++) {
+      var r = S.exp[i];
+      if (String(r['נושא']).trim() === theme && String(r['תת נושא']).trim() === (sub || '')) return r;
+    }
+    return null;
+  }
+
+  /** הנוסח השמור: מהגיליון, ואם אין — מ-themes_info.js */
+  function expSaved(theme, sub) {
+    var r = expRow(theme, sub);
+    if (r && String(r['הסבר']).trim()) return String(r['הסבר']);
+    return typeof themeDesc === 'function' ? themeDesc(theme, sub || null) : '';
+  }
+
+  function mergeExp(row) {
+    var t = String(row['נושא']).trim(), s = String(row['תת נושא']).trim();
+    for (var i = 0; i < S.exp.length; i++) {
+      if (String(S.exp[i]['נושא']).trim() === t && String(S.exp[i]['תת נושא']).trim() === s) { S.exp[i] = row; return; }
+    }
+    S.exp.push(row);
+  }
+
+  function expItem(theme, sub) {
+    var key = expKey(theme, sub), saved = expSaved(theme, sub), r = expRow(theme, sub);
+    var cur = S.expDraft.hasOwnProperty(key) ? S.expDraft[key] : saved;
+    var dirty = cur !== saved;
+    var meta = r
+      ? 'עודכן על ידי ' + esc(r['עודכן על ידי'] || '—') + ' · ' + esc(r['עודכן בתאריך'] || '')
+      : '<span class="exp-def">טרם נשמר בגיליון · מוצג נוסח ברירת המחדל</span>';
+    var rows = Math.max(3, Math.min(14, Math.ceil(cur.length / 95) + 1));
+    return '<div class="exp-item' + (dirty ? ' dirty' : '') + '" data-t="' + esc(theme) + '" data-s="' + esc(sub || '') + '">' +
+      '<textarea class="exp-tx" rows="' + rows + '" maxlength="5000" aria-label="הסבר: ' + esc(sub || theme) + '">' +
+      esc(cur) + '</textarea>' +
+      '<div class="exp-foot"><span class="exp-meta">' + meta + '</span>' +
+      '<button type="button" class="btn-ghost exp-undo"' + (dirty ? '' : ' hidden') + '>ביטול השינוי</button>' +
+      '<button type="button" class="btn-primary exp-save"' + (dirty ? '' : ' disabled') + '>שמירה</button></div></div>';
+  }
+
+  function renderExp() {
+    var box = $('expList');
+    if (!DATA_THEMES.length) { box.innerHTML = '<p class="lead">לא נמצאה מפת הנושאים (data.js).</p>'; return; }
+    box.innerHTML = DATA_THEMES.map(function (t) {
+      return '<section class="card exp-theme"><h2>' + esc(t.name) + '<span class="hint">הסבר לנושא</span></h2>' +
+        expItem(t.name, '') +
+        (t.subs || []).map(function (s) {
+          return '<div class="exp-sub"><h3>' + esc(s) + '</h3>' + expItem(t.name, s) + '</div>';
+        }).join('') + '</section>';
+    }).join('');
+  }
+
+  /** מצב «נערך» של פריט אחד, בלי לבנות את המסך מחדש (כדי לא לאבד את הסמן) */
+  function expSync(item) {
+    var t = item.getAttribute('data-t'), s = item.getAttribute('data-s');
+    var key = expKey(t, s), v = $q(item, '.exp-tx').value, dirty = v !== expSaved(t, s);
+    if (dirty) S.expDraft[key] = v; else delete S.expDraft[key];
+    item.classList.toggle('dirty', dirty);
+    $q(item, '.exp-save').disabled = !dirty;
+    $q(item, '.exp-undo').hidden = !dirty;
+  }
+
+  function $q(root, sel) { return root.querySelector(sel); }
+
+  function wireExp() {
+    var box = $('expList');
+    box.addEventListener('input', function (e) {
+      var item = e.target.closest('.exp-item');
+      if (item && e.target.classList.contains('exp-tx')) expSync(item);
+    });
+    box.addEventListener('click', function (e) {
+      var item = e.target.closest('.exp-item');
+      if (!item) return;
+      var t = item.getAttribute('data-t'), s = item.getAttribute('data-s'), key = expKey(t, s);
+      if (e.target.closest('.exp-undo')) {
+        $q(item, '.exp-tx').value = expSaved(t, s);
+        expSync(item);
+        return;
+      }
+      if (!e.target.closest('.exp-save')) return;
+      var desc = $q(item, '.exp-tx').value.trim();
+      if (!desc) { toast('צריך לכתוב הסבר.', true); return; }
+      run('saveExplanation', { explanation: { theme: t, sub: s, desc: desc } }, 'ההסבר נשמר').then(function () {
+        delete S.expDraft[key];
+        render();
+      }).catch(function () { /* ההודעה כבר הוצגה ב-run; הנוסח נשאר בתיבה */ });
+    });
+    /* נוסח שלא נשמר — אזהרה לפני עזיבת הדף */
+    w.addEventListener('beforeunload', function (e) {
+      if (Object.keys(S.expDraft).length) { e.preventDefault(); e.returnValue = ''; }
+    });
   }
 
   /** מעבר מסך. ה-hash נשמר כדי שרענון הדף יחזיר לאותו מסך. */
@@ -1260,6 +1366,8 @@
       var b = e.target.closest('button[data-s]');
       if (b) go(b.getAttribute('data-s'));
     });
+
+    wireExp();
 
     $('viewTabs').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-v]');

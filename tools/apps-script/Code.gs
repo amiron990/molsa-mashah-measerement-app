@@ -95,6 +95,13 @@ function doPost(e) {
 
     /* גם רשימת החלוקות השמורות של עץ קבוצות דומים פתוחה לכל מי שנכנס לאתר, וכך גם
        טעינה של חלוקה ממנה. שמירה ומחיקה ממשיכות למטה, אל manageApi והסיסמה. */
+    /* גם ההסברים לנושאים ולתתי הנושאים גלויים לכל — הם מוצגים במסכים הציבוריים.
+       עריכתם עוברת דרך manageApi והסיסמה (saveExplanation). */
+    if (body.action === 'themeInfo') {
+      if (body.token !== TOKEN) return reply({ ok: false, error: 'bad token' });
+      return reply({ ok: true, explanations: mPublicExplanations() });
+    }
+
     if (body.action === 'divisions' || body.action === 'division') {
       if (body.token !== TOKEN) return reply({ ok: false, error: 'bad token' });
       return reply(body.action === 'divisions' ? mListDivisions() : mGetDivision(body.name));

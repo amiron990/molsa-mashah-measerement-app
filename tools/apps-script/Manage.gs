@@ -18,7 +18,7 @@
 var M = {
   IND: 'אינדיקטורים', CMT: 'הערות ודיון', CHG: 'יומן שינויים',
   POT: 'מדדים פוטנציאליים', PCMT: 'הערות מדדים פוטנציאליים', TSK: 'משימות',
-  DIV: 'חלוקות שמורות'
+  DIV: 'חלוקות שמורות', EXP: 'הסברי נושאים'
 };
 
 /** עמודות המדד: תחילה כל שדה שקיים ב-INDICATORS שב-data.js, ואז שדות הניהול */
@@ -77,6 +77,11 @@ var DIV_COLS = ['שם החלוקה', 'עמודות', 'שמות העמודות', 
 var DIV_NAME_MAX = 100;     /* כמו NAME_MAX שב-assets/dashboard.js */
 var DIV_CELL_MAX = 50000;   /* מגבלת התווים של תא ב-Google Sheets */
 
+/* הסברים עסקיים לנושאים ולתתי הנושאים. שורה לכל נושא (תת נושא ריק) ולכל תת נושא.
+   assets/themes_info.js נשאר כנוסח ברירת המחדל, לפריט שאין לו עדיין שורה כאן. */
+var EXP_COLS = ['נושא', 'תת נושא', 'הסבר', 'עודכן על ידי', 'עודכן בתאריך'];
+var EXP_MAX = 5000;
+
 /**
  * הישויות שנשמרות דרך mSaveRow. המדדים עצמם אינם כאן — יש להם גרסה,
  * הורדה רכה ומרחב מזהים מספרי, ולכן הם נשארים ב-mSaveIndicator.
@@ -112,7 +117,7 @@ var LISTS = {
 
 /** הריצו פעם אחת מהעורך. יוצר את הלשוניות החסרות; אינו נוגע בקיימות. */
 function mSetup() {
-  var made = [M.IND, M.CMT, M.CHG, M.POT, M.PCMT, M.TSK, M.DIV];
+  var made = [M.IND, M.CMT, M.CHG, M.POT, M.PCMT, M.TSK, M.DIV, M.EXP];
   mSheet(M.IND, IND_COLS);
   mSheet(M.CMT, CMT_COLS);
   mSheet(M.CHG, CHG_COLS);
@@ -120,6 +125,7 @@ function mSetup() {
   mSheet(M.PCMT, CMT_COLS);
   mSheet(M.TSK, TSK_COLS);
   mDivSheet();
+  mSheet(M.EXP, EXP_COLS);
   mRenameCols();
   Logger.log('הגיליון: ' + book().getName());
   Logger.log('נוצרו או קיימות הלשוניות: ' + made.join(', '));
@@ -319,6 +325,7 @@ function manageApi(body) {
       case 'export':          return reply({ ok: true, indicators: mExport() });
       case 'saveDivision':    return reply(mSaveDivision(body.division, body.overwrite === true, who));
       case 'deleteDivision':  return reply(mDeleteDivision(body.name, who));
+      case 'saveExplanation': return reply(mSaveExplanation(body.explanation, who));
       default:                return reply({ ok: false, error: 'פעולה לא מוכרת: ' + body.action });
     }
   } catch (err) {
@@ -340,6 +347,7 @@ function mBootstrap() {
     potentials: mRead(mSheet(M.POT, POT_COLS)),
     potComments: mRead(mSheet(M.PCMT, CMT_COLS)),
     tasks: mRead(mSheet(M.TSK, TSK_COLS)),
+    explanations: mRead(mSheet(M.EXP, EXP_COLS)),
     lists: LISTS,
     ingested: ing,
     scores: mScores(),
@@ -1004,6 +1012,62 @@ function mDeleteDivision(name, who) {
   return { ok: true, deleted: key };
 }
 
+/* ---------- הסברי נושאים ותתי נושאים ---------- */
+
+/** השורות לקריאה בלבד: לשונית חסרה היא רשימה ריקה, ואינה נוצרת מכאן */
+function mExpRows() {
+  var sh = book().getSheetByName(M.EXP);
+  return sh ? mRead(sh) : [];
+}
+
+/** לדפים הציבוריים: רק שורות שיש בהן נושא והסבר */
+function mPublicExplanations() {
+  var out = [];
+  mExpRows().forEach(function (r) {
+    var theme = String(r['נושא']).trim(), desc = String(r['הסבר']).trim();
+    if (theme && desc) out.push({ theme: theme, sub: String(r['תת נושא']).trim(), desc: desc });
+  });
+  return out;
+}
+
+/** השורה של נושא + תת נושא (ריק = הנושא עצמו), או null */
+function mExpFind(sh, theme, sub) {
+  var rows = mRead(sh);
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i]['נושא']).trim() === theme && String(rows[i]['תת נושא']).trim() === sub) return rows[i]._row;
+  }
+  return null;
+}
+
+/**
+ * שמירת הסבר: מעדכן את השורה של הנושא או תת הנושא, או מוסיף אחת. הנוסח הקודם נשמר
+ * ביומן השינויים, כך שאפשר לשחזר כל גרסה. רצה תחת הנעילה של doPost.
+ */
+function mSaveExplanation(e, who) {
+  e = e || {};
+  var theme = String(blank(e.theme)).trim();
+  var sub = String(blank(e.sub)).trim();
+  var desc = String(blank(e.desc)).replace(/\r\n?/g, '\n').trim();
+  if (!theme) return { ok: false, error: 'חסר הנושא.' };
+  if (!desc) return { ok: false, error: 'צריך לכתוב הסבר.' };
+  /* טקסט שמתחיל ב-= היה נכתב לגיליון כנוסחה */
+  if (desc.charAt(0) === '=') return { ok: false, error: 'ההסבר לא יכול להתחיל בסימן =.' };
+  if (desc.length > EXP_MAX) return { ok: false, error: 'ההסבר ארוך מדי: עד ' + EXP_MAX + ' תווים.' };
+
+  var sh = mSheet(M.EXP, EXP_COLS);
+  var at = mExpFind(sh, theme, sub);
+  var old = at ? String(mOne(sh, at)['הסבר']) : '';
+  if (at && old === desc) return { ok: true, explanation: mOne(sh, at), unchanged: true };
+
+  mLog(who, sub ? theme + ' › ' + sub : theme, at ? 'עדכון הסבר' : 'הוספת הסבר', 'הסבר', old, desc, '');
+  if (!at) at = sh.getLastRow() + 1;
+  mPutText(sh, at, {
+    'נושא': theme, 'תת נושא': sub, 'הסבר': desc,
+    'עודכן על ידי': who, 'עודכן בתאריך': mStamp()
+  });
+  return { ok: true, explanation: mOne(sh, at) };
+}
+
 /* ---------- בדיקה מתוך העורך ---------- */
 
 function mDiag() {
@@ -1016,6 +1080,7 @@ function mDiag() {
   Logger.log('מדדים פוטנציאליים: ' + mRead(mSheet(M.POT, POT_COLS)).length);
   Logger.log('משימות: ' + mRead(mSheet(M.TSK, TSK_COLS)).length);
   Logger.log('חלוקות שמורות: ' + mDivRows().length);
+  Logger.log('הסברי נושאים: ' + mExpRows().length);
   Logger.log('סיסמת ניהול מוגדרת: ' +
     (PropertiesService.getScriptProperties().getProperty('ADMIN_PASS') ? 'כן' : 'לא'));
   return 'ok';
