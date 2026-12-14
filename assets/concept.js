@@ -287,7 +287,7 @@
     wrap.appendChild(lbl);
 
     var sd = descOf(theme, sub);
-    if (sd) wrap.appendChild(el('p', 'sdesc', esc(sd)));
+    if (sd) wrap.appendChild(infoBadge(sd, sub));
 
     if (!RATING_ON) return wrap;
 
@@ -346,12 +346,12 @@
     THEMES.forEach(function (t) {
       var col = el('div', 'tcol');
 
-      col.appendChild(el('div', 'th',
+      var th = el('div', 'th',
         '<div class="nm">' + esc(t.name) + '</div>' +
-        '<div class="ct">' + t.subs.length + ' תתי נושאים</div>'));
-
+        '<div class="ct">' + t.subs.length + ' תתי נושאים</div>');
       var td = descOf(t.name);
-      if (td) col.appendChild(el('p', 'tdesc', esc(td)));
+      if (td) th.appendChild(infoBadge(td, t.name));
+      col.appendChild(th);
 
       var box = el('div', 'subs');
       t.subs.forEach(function (s) {
@@ -374,12 +374,66 @@
       lg.hidden = !on;
     });
 
-    var dt = $('#descToggle');
-    if (dt) dt.addEventListener('click', function () {
-      var on = tree.classList.toggle('descs');
-      dt.classList.toggle('on', on);
-      dt.setAttribute('aria-pressed', String(on));
+    wireTips(tree);
+    wireMethod();
+  }
+
+  /* עיגול «i» שמציג בריחוף (או במיקוד מקלדת) את ההסבר העסקי של נושא או תת נושא */
+  function infoBadge(text, name) {
+    var b = el('span', 'ib', 'i');
+    b.tabIndex = 0;
+    b.setAttribute('data-tip', text);
+    b.setAttribute('aria-label', 'הסבר: ' + name + '. ' + text);
+    return b;
+  }
+
+  /* ---------- הסברים מתודולוגיים ----------
+     מסך נפרד (חלון על כל המסך) ובו רק המתודולוגיה: העץ נפרש מימין לשמאל,
+     שורה לכל נושא עם ההסבר שלו, ותתי הנושאים משמאלו, כל אחד עם ההסבר לצדו. */
+  function renderMethod() {
+    var box = $('#mTree');
+    box.innerHTML = '<div class="root"><div class="rt">איכות עבודת המחלקה לשירותים חברתיים' +
+      '<span class="rs">תפיסת המדידה</span></div></div>';
+    var cols = el('div', 'cols');
+    THEMES.forEach(function (t) {
+      var col = el('div', 'tcol');
+      col.appendChild(el('div', 'th',
+        '<div class="nm">' + esc(t.name) + '</div>' +
+        '<div class="ct">' + t.subs.length + ' תתי נושאים</div>'));
+      var td = descOf(t.name);
+      if (td) col.appendChild(el('p', 'tdesc', esc(td)));
+      var subs = el('div', 'subs');
+      t.subs.forEach(function (s) {
+        var w = el('div', 'sub');
+        w.appendChild(el('div', 'slbl', '<span class="n">' + esc(s) + '</span>'));
+        var sd = descOf(t.name, s);
+        if (sd) w.appendChild(el('p', 'sdesc', esc(sd)));
+        subs.appendChild(w);
+      });
+      col.appendChild(subs);
+      cols.appendChild(col);
     });
+    box.appendChild(cols);
+  }
+
+  function wireMethod() {
+    var btn = $('#methodBtn'), ovl = $('#mOvl');
+    if (!btn || !ovl) return;
+    var x = $('.x', ovl);
+    var close = function () {
+      if (!ovl.classList.contains('on')) return;
+      ovl.classList.remove('on');
+      btn.focus();
+    };
+    btn.addEventListener('click', function () {
+      renderMethod();
+      ovl.classList.add('on');
+      $('.modal', ovl).scrollTop = 0;
+      x.focus();
+    });
+    x.addEventListener('click', close);
+    ovl.addEventListener('click', function (e) { if (e.target === ovl) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
   }
 
   function focusSub(theme, sub, btn) {
@@ -449,12 +503,17 @@
     tip.hidden = true;
     box.appendChild(tip);
     var show = function (t) {
-      tip.textContent = t.getAttribute('data-tip');
+      /* תוכן התיבה עלול להיבנות מחדש (innerHTML) — אז מחזירים את הטולטיפ פנימה */
+      if (!box.contains(tip)) box.appendChild(tip);
+      var txt = t.getAttribute('data-tip');
+      tip.textContent = txt;
+      tip.classList.toggle('wide', txt.length > 120);
       tip.hidden = false;
       var cb = box.getBoundingClientRect(), tb = t.getBoundingClientRect();
       tip.style.top = (tb.bottom - cb.top + 9) + 'px';
       var right = cb.right - tb.right - 12;
-      tip.style.right = Math.max(4, Math.min(right, cb.width - 60)) + 'px';
+      /* לא לחרוג משמאל לתיבה: הטולטיפ נפרש שמאלה מהקצה הימני שלו */
+      tip.style.right = Math.max(4, Math.min(right, cb.width - tip.offsetWidth - 4)) + 'px';
     };
     var hide = function () { tip.hidden = true; };
     ['mouseover', 'focusin'].forEach(function (ev) {
@@ -752,13 +811,16 @@
     var wrap = el('div', 'hier');
     groups.forEach(function (g) {
       var col = el('div', 'hcol');
-      col.appendChild(el('h3', null, esc(g.theme) + '<span class="n">' + g.count + ' מדדים</span>'));
+      var h3 = el('h3', null, esc(g.theme));
       var td = descOf(g.theme);
-      if (td) col.appendChild(el('p', 'hdesc', esc(td)));
+      if (td) h3.appendChild(infoBadge(td, g.theme));
+      h3.appendChild(el('span', 'n', g.count + ' מדדים'));
+      col.appendChild(h3);
       g.subs.forEach(function (s) {
-        col.appendChild(el('div', 'hsub', esc(s.sub)));
+        var hs = el('div', 'hsub', esc(s.sub));
         var sd = descOf(g.theme, s.sub);
-        if (sd) col.appendChild(el('p', 'hsdesc', esc(sd)));
+        if (sd) hs.appendChild(infoBadge(sd, s.sub));
+        col.appendChild(hs);
         var cw = el('div', 'hcards');
         s.items.forEach(function (d) { cw.appendChild(card(d)); });
         col.appendChild(cw);
@@ -766,6 +828,7 @@
       wrap.appendChild(col);
     });
     list.appendChild(wrap);
+    if (!list.dataset.tips) { list.dataset.tips = '1'; wireTips(list); }
   }
 
   /* ---------- רינדור הרשימה ---------- */

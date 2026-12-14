@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=20261214-3">
+<link rel="stylesheet" href="assets/app.css?v=20261214-5">
 </head>
 <body>
 
@@ -42,9 +42,9 @@
   <section class="card">
     <div class="card-head">
       <h2>מפת הנושאים ותתי הנושאים <span class="hint">חמישה נושאים · <span class="num">17</span> תתי נושאים</span></h2>
-      <button class="toggle on" id="descToggle" type="button" aria-pressed="true">
-        <span class="sw" aria-hidden="true"></span>
-        <span>הצג הסברים</span>
+      <button class="toggle" id="methodBtn" type="button" aria-haspopup="dialog">
+        <span class="ib" aria-hidden="true">i</span>
+        <span>הסברים מתודולוגיים</span>
       </button>
       <button class="toggle" id="cntToggle" type="button" aria-pressed="false">
         <span class="sw" aria-hidden="true"></span>
@@ -76,7 +76,7 @@
       </div>
     </div>
 
-    <div class="tree descs" id="tree">
+    <div class="tree" id="tree">
       <div class="root">
         איכות עבודת המחלקה לשירותים חברתיים
         <span class="rs">תפיסת המדידה · אגף בכיר איכות, פיקוח ובקרה</span>
@@ -106,10 +106,23 @@
   </div>
 </div>
 
+<!-- הסברים מתודולוגיים — מסך נפרד, נבנה ב-renderMethod שב-concept.js -->
+<div class="ovl" id="mOvl" role="dialog" aria-modal="true" aria-labelledby="mOvlTitle">
+  <div class="modal modal-wide">
+    <div class="mh">
+      <div>
+        <div class="bc">תפיסת המדידה</div>
+        <h3 id="mOvlTitle">הסברים מתודולוגיים · נושאים ותתי נושאים</h3>
+      </div>
+      <button class="x" type="button" aria-label="סגירה">✕</button>
+    </div>
+    <div class="mb"><div class="tree descs" id="mTree"></div></div>
+  </div>
+</div>
 
 <script src="assets/data.js?v=20261214-2"></script>
-<script src="assets/themes_info.js?v=20261214-2"></script>
+<script src="assets/themes_info.js?v=20261214-4"></script>
 <script src="assets/collect.js?v=20261116-1"></script>
-<script src="assets/concept.js?v=20261214-2"></script>
+<script src="assets/concept.js?v=20261214-5"></script>
 </body>
 </html>

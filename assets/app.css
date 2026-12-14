@@ -235,8 +235,8 @@ a:hover{text-decoration:underline}
 .tcol .th .nm{font-size:13.5px;font-weight:700;color:#fff;line-height:1.3}
 .tcol .th .ct{font-size:11px;color:rgba(255,255,255,.85);margin-top:2px;font-family:var(--mono);direction:ltr;unicode-bidi:isolate}
 .tcol .subs{display:flex;flex-direction:column;gap:8px;flex:1 1 auto}
-/* הסברים עסקיים לנושא ולתת נושא — מוצגים כשהמתג «הצג הסברים» דולק.
-   אז העץ נפרש מימין לשמאל, כמו טבלת המקור: השורש מימין, שורה לכל נושא
+/* הסברים עסקיים לנושא ולתת נושא — במסך «הסברים מתודולוגיים» (#mTree, class descs).
+   שם העץ נפרש מימין לשמאל, כמו טבלת המקור: השורש מימין, שורה לכל נושא
    (שם והסבר), ותתי הנושאים שלו משמאלו, כל אחד עם ההסבר שלו לצדו. */
 .tcol .tdesc,.sub .sdesc{display:none;font-weight:400}
 .tree.descs{display:grid;grid-template-columns:auto 1fr;gap:0 22px;align-items:stretch}
@@ -469,8 +469,33 @@ a:hover{text-decoration:underline}
   display:flex;align-items:center;gap:8px;
 }
 .hsub::after{content:"";flex:1 1 auto;height:1px;background:var(--n2)}
-.hdesc{margin:8px 0 0;font-size:12px;line-height:1.6;color:var(--n4)}
-.hsdesc{margin:-2px 0 10px;font-size:11.5px;line-height:1.55;color:var(--n3)}
+#list{position:relative}
+.hcol h3 .ib,.hsub .ib{color:var(--n3)}
+
+/* עיגול «i» — ההסבר העסקי של נושא או תת נושא, בטולטיפ (wireTips ב-concept.js) */
+.ib{
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  width:16px;height:16px;border-radius:50%;border:1.3px solid currentColor;
+  font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:10.5px;font-weight:700;line-height:1;
+  cursor:help;opacity:.7;transition:opacity .15s;
+}
+.ib:hover,.ib:focus-visible{opacity:1}
+.ib:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.tcol .th{position:relative}
+.tcol .th .ib{position:absolute;top:8px;inset-inline-end:8px;color:#fff}
+.sub > .ib{margin-top:1px;color:var(--n3)}
+.tree.counts .sub[data-h="4"] > .ib{color:#fff}
+.tip.wide{max-width:360px}
+#tree .tip,#list .tip{text-align:start;font-weight:400}
+
+/* מסך ההסברים המתודולוגיים */
+.modal.modal-wide{width:min(1320px,100%);max-height:92vh}
+.modal-wide .tree{margin-top:14px}
+.modal-wide .tree .sub{cursor:default}
+/* פס השורש נמתח לכל הגובה; הכותרת שבו נשארת גלויה בגלילה, מתחת לכותרת החלון */
+.modal-wide .tree.descs .root{justify-content:flex-start}
+.modal-wide .tree.descs .root .rt{position:sticky;top:100px}
+#methodBtn .ib{opacity:1;cursor:inherit}
 .hcards{display:flex;flex-direction:column;gap:10px}
 .mcard{
   background:#fff;border:1px solid var(--line);border-radius:11px;padding:13px 14px;
