@@ -26,7 +26,9 @@ var IND_COLS = [
   'מזהה', 'שם המדד', 'שם מקוצר', 'נושא', 'תת נושא', 'הסבר על המדד', 'מונה', 'מכנה',
   'ישות מדידה', 'יחידת מידה', 'מקור המידע', 'תדירות', 'כיוון רצוי',
   'במפה', 'במיקוד', 'מדד ראשי', 'סדר', 'סטטוס',
-  'אחראי', 'גרסה', 'עודכן בתאריך', 'מחליף את (מזהה)', 'מוחלף ע"י (מזהה)', 'סיבת שינוי אחרונה'
+  'אחראי', 'גרסה', 'עודכן בתאריך', 'מחליף את (מזהה)', 'מוחלף ע"י (מזהה)', 'סיבת שינוי אחרונה',
+  /* מדד שעבר מהמדדים הפוטנציאליים: אופן החישוב שלו, והמזהה הזמני שממנו הגיע */
+  'אופן חישוב', 'מזהה פוטנציאלי'
 ];
 
 /** שדה ב-data.js ⇄ כותרת בגיליון. מה שאינו כאן הוא שדה ניהול בלבד. */
@@ -54,12 +56,29 @@ var CHG_COLS = [
 /** שדות שאין טעם לתעד בנפרד ביומן — הם נגזרים מהשינוי עצמו */
 var CHG_SKIP = { 'עודכן בתאריך': 1, 'גרסה': 1, 'סיבת שינוי אחרונה': 1 };
 
-/** מדד פוטנציאלי: פרמטרים עסקיים, ואחריהם פרמטרים אנליטיים ושדות ניהול */
+/**
+ * מדד פוטנציאלי: פרמטרים עסקיים, פרמטרים אנליטיים ושדות ניהול — וכל שדה של מדד
+ * רגיל, כדי שבמעבר ללשונית האינדיקטורים לא יאבד אף נתון.
+ *   מזהה מדד — הקישור: המזהה שהמדד יקבל (או כבר קיבל בעבר) בלשונית האינדיקטורים.
+ *              ריק = המזהה הפנוי הבא, בעת המעבר.
+ * בגיליון שכבר קיים, כותרות חסרות נוספות לבד בסוף השורה (mSheet).
+ */
 var POT_COLS = [
   'מזהה זמני', 'שם מדד', 'הסבר על שיטת המדידה', 'נושא', 'תת נושא', 'סטטוס',
   'אופן חישוב', 'מקור הנתונים', 'יחידת מידה', 'כיוון רצוי',
-  'נוצר בתאריך', 'עודכן בתאריך', 'סיבת שינוי אחרונה'
+  'נוצר בתאריך', 'עודכן בתאריך', 'סיבת שינוי אחרונה',
+  'שם מקוצר', 'מונה', 'מכנה', 'ישות מדידה', 'תדירות', 'אחראי',
+  'מזהה מדד', 'במפה', 'במיקוד', 'מדד ראשי', 'סדר', 'מחליף את (מזהה)'
 ];
+
+/* שדה במדד פוטנציאלי ← השדה המקביל בלשונית האינדיקטורים. מה שאינו כאן — באותו שם. */
+var POT_TO_IND = {
+  'שם מדד': 'שם המדד', 'הסבר על שיטת המדידה': 'הסבר על המדד',
+  'מקור הנתונים': 'מקור המידע', 'מזהה זמני': 'מזהה פוטנציאלי'
+};
+
+/* הסטטוס שבו מדד פוטנציאלי נעשה פעיל לחלוטין — ובשמירה הוא עובר ללשונית האינדיקטורים */
+var POT_PROMOTE = 'פעיל — עובר למדדים';
 
 /**
  * חלוקה שמורה של עץ קבוצות דומים (dashboard.html) — שורה לכל חלוקה, והשם הוא המפתח.
@@ -109,7 +128,7 @@ var LISTS = {
      הסדר הוא סדר ההתקדמות; «לא זמין» ו«נדחה» הם מצבי סיום בצד. */
   'סטטוס פוטנציאל': ['ממתינים לבחינה עקרונית', 'אושרו עקרונית, ממתינים להגדרת שליפה',
                      'בתהליך שליפה', 'בבדיקת נתוני השליפה', 'ממתינים לאישור עסקי',
-                     'אושר — מוכן לכניסה למפה', 'לא זמין', 'נדחה']
+                     'פעיל — עובר למדדים', 'לא זמין', 'נדחה']
 };
 
 /* ---------- הקמה ---------- */
@@ -174,8 +193,22 @@ function mSheet(name, cols) {
     sh.getRange(1, 1, 1, cols.length)
       .setFontWeight('bold').setBackground('#1F4E78').setFontColor('#FFFFFF');
     sh.setFrozenRows(1);
+  } else {
+    mAddMissingCols(sh, cols);
   }
   return sh;
+}
+
+/** כותרת שחסרה בלשונית קיימת נוספת בסוף השורה הראשונה. לא נוגע בעמודות או בנתונים קיימים. */
+function mAddMissingCols(sh, cols) {
+  var last = sh.getLastColumn();
+  var hdr = last ? sh.getRange(1, 1, 1, last).getValues()[0] : [];
+  var have = {};
+  hdr.forEach(function (h) { have[String(h).trim()] = 1; });
+  var miss = cols.filter(function (c) { return !have[c]; });
+  if (!miss.length) return;
+  sh.getRange(1, last + 1, 1, miss.length).setValues([miss])
+    .setFontWeight('bold').setBackground('#1F4E78').setFontColor('#FFFFFF');
 }
 
 /** כותרת → אינדקס עמודה (מבוסס 0) */
@@ -476,14 +509,22 @@ function mFindRow(sh, id) {
 /** המזהה הפנוי הבא — אותו מרחב מזהים מספרי שב-data.js */
 function mNextIndId(sh) {
   var max = 1000;
-  if (sh.getLastRow() > 1) {
-    var m = mMap(sh);
-    var ids = sh.getRange(2, m['מזהה'] + 1, sh.getLastRow() - 1, 1).getValues();
+  function scan(sheet, col) {
+    if (!sheet || sheet.getLastRow() < 2) return;
+    var m = mMap(sheet);
+    if (m[col] === undefined) return;
+    var ids = sheet.getRange(2, m[col] + 1, sheet.getLastRow() - 1, 1).getValues();
     for (var i = 0; i < ids.length; i++) {
-      var n = parseInt(String(ids[i][0]).trim(), 10);
-      if (!isNaN(n)) max = Math.max(max, n);
+      var v = String(ids[i][0]).trim();
+      if (/^[0-9]+$/.test(v)) max = Math.max(max, parseInt(v, 10));
     }
   }
+  scan(sh, 'מזהה');
+  /* מזהים ששמורים למדדים פוטנציאליים (קישור), ומזהים זמניים מספריים ישנים —
+     כדי שמדד חדש לא יקבל מספר שכבר מסמן משהו אחר */
+  var pot = book().getSheetByName(M.POT);
+  scan(pot, 'מזהה מדד');
+  scan(pot, 'מזהה זמני');
   return max + 1;
 }
 
@@ -584,6 +625,15 @@ function mSaveRow(kind, data, reason, who) {
   var at = id ? mFindRowBy(sh, def.idCol, id) : null;
   var h;
 
+  /* מעבר ללשונית האינדיקטורים — בודקים לפני שכותבים משהו, כדי שלא תישאר שורה
+     בסטטוס «פעיל» שלא עברה */
+  var promote = kind === 'pot' && String(blank(data['סטטוס'])).trim() === POT_PROMOTE;
+  if (promote) {
+    var prev = at ? mOne(sh, at) : {};
+    var bad = mPromoteProblem(mMerge(prev, data));
+    if (bad) return { ok: false, error: bad };
+  }
+
   if (!at) {
     if (!id) id = mNextId(def.prefix, def.sheet, def.idCol);
     data[def.idCol] = id;
@@ -596,6 +646,7 @@ function mSaveRow(kind, data, reason, who) {
     mTextCols(sh, def.dates, row);
     sh.getRange(row, 1, 1, sh.getLastColumn()).setValues([mRow(sh, data)]);
     mLog(who, id, 'הוספה', '—', '', data[def.nameCol] || '(ללא שם)', reason || 'חדש');
+    if (promote) return mPromote(id, reason, who);
     return { ok: true, kind: kind, row: mOne(sh, row) };
   }
 
@@ -608,7 +659,10 @@ function mSaveRow(kind, data, reason, who) {
     if (was === now) { delete data[h]; continue; }
     logs.push({ who: who, id: id, action: 'עדכון', field: h, oldV: was, newV: now, reason: reason });
   }
-  if (!logs.length) return { ok: true, kind: kind, row: mOne(sh, at), unchanged: true };
+  if (!logs.length) {
+    if (promote) return mPromote(id, reason, who);
+    return { ok: true, kind: kind, row: mOne(sh, at), unchanged: true };
+  }
   mLogMany(logs);
 
   data['עודכן בתאריך'] = mToday();
@@ -618,7 +672,105 @@ function mSaveRow(kind, data, reason, who) {
     if (data[h] === undefined || h === def.idCol || h === 'נוצר בתאריך') continue;
     sh.getRange(at, m[h] + 1).setValue(blank(data[h]));
   }
+  if (promote) return mPromote(id, reason, who);
   return { ok: true, kind: kind, row: mOne(sh, at) };
+}
+
+/* ---------- מעבר ממדד פוטנציאלי למדד ---------- */
+
+function mMerge(a, b) {
+  var o = {}, k;
+  for (k in a) o[k] = a[k];
+  for (k in b) if (b[k] !== undefined) o[k] = b[k];
+  return o;
+}
+
+/** מה חסר כדי שמדד פוטנציאלי יוכל לעבור ללשונית האינדיקטורים. ריק = אפשר. */
+function mPromoteProblem(p) {
+  var need = ['שם מדד', 'נושא', 'תת נושא'];
+  for (var i = 0; i < need.length; i++) {
+    if (!String(blank(p[need[i]])).trim()) return 'כדי להעביר את המדד למדדים חסר «' + need[i] + '».';
+  }
+  var link = String(blank(p['מזהה מדד'])).trim();
+  if (link) {
+    if (!/^[0-9]+$/.test(link)) return '«מזהה מדד» חייב להיות מספר, או ריק.';
+    if (mFindRow(mSheet(M.IND, IND_COLS), link)) {
+      return 'בלשונית האינדיקטורים כבר יש מדד ' + link + '. שנו את «מזהה מדד» או רוקנו אותו.';
+    }
+  }
+  return '';
+}
+
+/**
+ * מעביר מדד פוטנציאלי ללשונית האינדיקטורים: שורה חדשה בסטטוס «פעיל» עם כל השדות
+ * שלו (לפי POT_TO_IND), במזהה שבקישור («מזהה מדד») או בפנוי הבא. ההערות עליו
+ * מועתקות להערות ודיון, ונשארות גם במקור כארכיון. השורה הפוטנציאלית נמחקת, וכל
+ * תוכנה נשמר ביומן כ-JSON — כמו במחיקה רגילה.
+ */
+function mPromote(potId, reason, who) {
+  var psh = mSheet(M.POT, POT_COLS);
+  var at = mFindRowBy(psh, 'מזהה זמני', potId);
+  if (!at) return { ok: false, error: 'לא נמצא מדד פוטנציאלי ' + potId };
+  var p = mOne(psh, at);
+  delete p._row;
+
+  var ish = mSheet(M.IND, IND_COLS);
+  var id = String(blank(p['מזהה מדד'])).trim() || String(mNextIndId(ish));
+  if (mFindRow(ish, id)) return { ok: false, error: 'בלשונית האינדיקטורים כבר יש מדד ' + id + '.' };
+
+  var im = mMap(ish), data = {}, h, src;
+  var back = {};
+  for (src in POT_TO_IND) back[POT_TO_IND[src]] = src;
+  for (h in im) {
+    src = back[h] || h;
+    if (p[src] !== undefined && src !== 'סטטוס' && src !== 'עודכן בתאריך' && src !== 'סיבת שינוי אחרונה') data[h] = p[src];
+  }
+  data['מזהה'] = id;
+  data['שם מקוצר'] = String(blank(p['שם מקוצר'])).trim() || p['שם מדד'];
+  data['במפה'] = String(blank(p['במפה'])).trim() || '0';
+  data['סטטוס'] = 'פעיל';
+  data['גרסה'] = '1.0';
+  data['עודכן בתאריך'] = mToday();
+  data['סיבת שינוי אחרונה'] = blank(reason) || 'מעבר ממדד פוטנציאלי ' + potId;
+  data['מזהה פוטנציאלי'] = potId;
+
+  ish.appendRow(mRow(ish, data));
+  mDateAsText(ish);
+
+  /* ההערות — עותק בהערות ודיון, עם מזהים חדשים; תגובה ממשיכה להצביע על ההערה שלה */
+  var csh = mSheet(M.PCMT, CMT_COLS);
+  var mine = mRead(csh).filter(function (c) { return String(c['מזהה מדד']).trim() === String(potId); });
+  if (mine.length) {
+    var tsh = mSheet(M.CMT, CMT_COLS);
+    var ids = mNextIds('CMT', M.CMT, 'מזהה הערה', mine.length);
+    var map = {};
+    mine.forEach(function (c, i) { map[String(c['מזהה הערה'])] = ids[i]; });
+    var rows = mine.map(function (c, i) {
+      var o = mMerge(c, {});
+      delete o._row;
+      o['מזהה הערה'] = ids[i];
+      o['מזהה מדד'] = id;
+      o['שם המדד'] = p['שם מדד'];
+      o['בתגובה להערה'] = map[String(blank(c['בתגובה להערה']))] || blank(c['בתגובה להערה']);
+      o['מפתח מקור'] = c['מזהה הערה'];
+      return mRow(tsh, o);
+    });
+    tsh.getRange(tsh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  }
+
+  mLogMany([
+    { who: who, id: potId, action: 'מעבר למדדים', field: '—', oldV: JSON.stringify(p),
+      newV: id, reason: reason || 'הסטטוס הפך ל«' + POT_PROMOTE + '»' },
+    { who: who, id: id, action: 'מעבר ממדד פוטנציאלי', field: '—', oldV: potId,
+      newV: p['שם מדד'], reason: reason || 'הסטטוס הפך ל«' + POT_PROMOTE + '»' }
+  ]);
+  psh.deleteRow(at);
+
+  return {
+    ok: true, kind: 'pot', promoted: { from: potId, to: id },
+    indicators: mRead(ish), potentials: mRead(psh),
+    comments: mRead(mSheet(M.CMT, CMT_COLS)), potComments: mRead(csh)
+  };
 }
 
 /**
