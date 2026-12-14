@@ -50,6 +50,34 @@ const THEME_INFO = {
   }
 };
 
+/**
+ * מפת הנושאים מלשונית «הסברי נושאים» בגיליון — המקור לשמות, לסדר ולהסברים.
+ * rows: [{ theme, sub, desc }] לפי סדר השורות (sub ריק = שורת הנושא עצמו).
+ * מחליף במקום את התוכן של THEMES (מ-data.js) ומעדכן את THEME_INFO, כך שכל קוד
+ * שמחזיק הפניה למערך רואה את המפה החדשה. מחזיר false כשאין מה להחיל.
+ */
+function applyThemeRows(rows) {
+  if (!rows || !rows.length || typeof THEMES === 'undefined') return false;
+  var order = [], byName = {};
+  rows.forEach(function (r) {
+    var t = String(r.theme || '').trim(), s = String(r.sub || '').trim(), d = String(r.desc || '').trim();
+    if (!t) return;
+    if (!byName[t]) { byName[t] = { name: t, subs: [] }; order.push(byName[t]); }
+    if (s && byName[t].subs.indexOf(s) < 0) byName[t].subs.push(s);
+    var info = THEME_INFO[t] || (THEME_INFO[t] = { desc: '', subs: {} });
+    if (!info.subs) info.subs = {};
+    if (s) info.subs[s] = d; else info.desc = d;
+  });
+  if (!order.length) return false;
+  var old = THEMES.slice();
+  THEMES.length = 0;
+  order.forEach(function (t, i) {
+    var prev = old.filter(function (o) { return o.name === t.name; })[0];
+    THEMES.push({ id: prev ? prev.id : 't' + (i + 1), name: t.name, subs: t.subs });
+  });
+  return true;
+}
+
 /* ההסבר לנושא, או לתת נושא בתוכו. מחזיר '' כשאין. */
 function themeDesc(theme, sub) {
   var t = THEME_INFO[theme];

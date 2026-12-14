@@ -77,10 +77,14 @@ var DIV_COLS = ['שם החלוקה', 'עמודות', 'שמות העמודות', 
 var DIV_NAME_MAX = 100;     /* כמו NAME_MAX שב-assets/dashboard.js */
 var DIV_CELL_MAX = 50000;   /* מגבלת התווים של תא ב-Google Sheets */
 
-/* הסברים עסקיים לנושאים ולתתי הנושאים. שורה לכל נושא (תת נושא ריק) ולכל תת נושא.
-   assets/themes_info.js נשאר כנוסח ברירת המחדל, לפריט שאין לו עדיין שורה כאן. */
+/* מפת הנושאים: שורה לכל נושא (תת נושא ריק) ולכל תת נושא, עם ההסבר העסקי שלו.
+   הלשונית היא המקור לשמות, לסדר ולהסברים בכל המסכים — סדר השורות הוא סדר התצוגה.
+   data.js ו-assets/themes_info.js נשארים כגיבוי, כשאין חיבור לשרת. */
 var EXP_COLS = ['נושא', 'תת נושא', 'הסבר', 'עודכן על ידי', 'עודכן בתאריך'];
 var EXP_MAX = 5000;
+var EXP_NAME_MAX = 150;
+/* לשוניות שמחזיקות שם נושא ותת נושא בכל שורה — שינוי שם מעדכן גם אותן */
+var EXP_CASCADE = [M.IND, M.POT];
 
 /**
  * הישויות שנשמרות דרך mSaveRow. המדדים עצמם אינם כאן — יש להם גרסה,
@@ -326,6 +330,8 @@ function manageApi(body) {
       case 'saveDivision':    return reply(mSaveDivision(body.division, body.overwrite === true, who));
       case 'deleteDivision':  return reply(mDeleteDivision(body.name, who));
       case 'saveExplanation': return reply(mSaveExplanation(body.explanation, who));
+      case 'addSubtopic':     return reply(mAddSubtopic(body.subtopic, who));
+      case 'renameTopic':     return reply(mRenameTopic(body.topic, who));
       default:                return reply({ ok: false, error: 'פעולה לא מוכרת: ' + body.action });
     }
   } catch (err) {
@@ -1020,14 +1026,122 @@ function mExpRows() {
   return sh ? mRead(sh) : [];
 }
 
-/** לדפים הציבוריים: רק שורות שיש בהן נושא והסבר */
+/** לדפים הציבוריים: מפת הנושאים וההסברים, לפי סדר השורות. שורה בלי הסבר עדיין מגדירה תת נושא. */
 function mPublicExplanations() {
   var out = [];
   mExpRows().forEach(function (r) {
-    var theme = String(r['נושא']).trim(), desc = String(r['הסבר']).trim();
-    if (theme && desc) out.push({ theme: theme, sub: String(r['תת נושא']).trim(), desc: desc });
+    var theme = String(r['נושא']).trim();
+    if (theme) out.push({ theme: theme, sub: String(r['תת נושא']).trim(), desc: String(r['הסבר']).trim() });
   });
   return out;
+}
+
+/** אותם כללים כמו בשם חלוקה: לא ריק, שורה אחת, לא נוסחה, אורך סביר */
+function mTopicNameProblem(name) {
+  if (!name) return 'צריך לתת שם.';
+  if (/[\r\n]/.test(name)) return 'השם לא יכול לכלול מעבר שורה.';
+  if (name.charAt(0) === '=') return 'השם לא יכול להתחיל בסימן =.';
+  if (name.indexOf('§') >= 0) return 'השם לא יכול לכלול את הסימן §.';
+  if (name.length > EXP_NAME_MAX) return 'השם ארוך מדי: עד ' + EXP_NAME_MAX + ' תווים.';
+  return '';
+}
+
+function mDescProblem(desc) {
+  if (desc.charAt(0) === '=') return 'ההסבר לא יכול להתחיל בסימן =.';
+  if (desc.length > EXP_MAX) return 'ההסבר ארוך מדי: עד ' + EXP_MAX + ' תווים.';
+  return '';
+}
+
+function mTrim(r, h) { return String(r[h] === undefined ? '' : r[h]).trim(); }
+
+/** כותב תא אחד כטקסט, לפי שם העמודה */
+function mSetText(sh, map, row, col, value) {
+  if (map[col] === undefined) return;
+  sh.getRange(row, map[col] + 1).setNumberFormat('@').setValue(String(value));
+}
+
+/**
+ * תת נושא חדש בנושא קיים. השורה נוספת אחרי השורה האחרונה של הנושא, כדי שהלשונית
+ * תישאר מקובצת לפי נושא — וסדר השורות הוא סדר התצוגה.
+ */
+function mAddSubtopic(e, who) {
+  e = e || {};
+  var theme = String(blank(e.theme)).trim();
+  var sub = String(blank(e.sub)).trim();
+  var desc = String(blank(e.desc)).replace(/\r\n?/g, '\n').trim();
+  var bad = mTopicNameProblem(sub) || (desc ? mDescProblem(desc) : '');
+  if (bad) return { ok: false, code: 'name', error: bad };
+
+  var sh = mSheet(M.EXP, EXP_COLS);
+  var rows = mRead(sh), last = 0;
+  for (var i = 0; i < rows.length; i++) {
+    if (mTrim(rows[i], 'נושא') !== theme) continue;
+    if (mTrim(rows[i], 'תת נושא') === sub) return { ok: false, code: 'exists', error: 'כבר יש בנושא הזה תת נושא בשם הזה.' };
+    last = Math.max(last, rows[i]._row);
+  }
+  if (!last) return { ok: false, error: 'הנושא «' + theme + '» לא נמצא בלשונית ' + M.EXP + '.' };
+
+  sh.insertRowAfter(last);
+  mPutText(sh, last + 1, {
+    'נושא': theme, 'תת נושא': sub, 'הסבר': desc,
+    'עודכן על ידי': who, 'עודכן בתאריך': mStamp()
+  });
+  mLog(who, theme + ' › ' + sub, 'הוספת תת נושא', 'תת נושא', '', sub, '');
+  return { ok: true, explanations: mRead(sh) };
+}
+
+/**
+ * שינוי שם של נושא (sub ריק) או של תת נושא. השם מתעדכן בלשונית הנושאים ובכל שורה
+ * בלשוניות המדדים והמדדים הפוטנציאליים שמשויכת אליו, כדי שהשיוך לא יישבר.
+ */
+function mRenameTopic(e, who) {
+  e = e || {};
+  var theme = String(blank(e.theme)).trim();
+  var sub = String(blank(e.sub)).trim();
+  var name = String(blank(e.name)).trim();
+  var bad = mTopicNameProblem(name);
+  if (bad) return { ok: false, code: 'name', error: bad };
+  var col = sub ? 'תת נושא' : 'נושא', old = sub || theme;
+
+  var sh = mSheet(M.EXP, EXP_COLS);
+  var rows = mRead(sh), map = mMap(sh), hits = [];
+  for (var i = 0; i < rows.length; i++) {
+    var t = mTrim(rows[i], 'נושא'), s = mTrim(rows[i], 'תת נושא');
+    if (sub ? (t === theme && s === name) : (t === name)) {
+      if (name !== old) return { ok: false, code: 'exists', error: sub ? 'כבר יש בנושא הזה תת נושא בשם הזה.' : 'כבר יש נושא בשם הזה.' };
+    }
+    if (t === theme && (!sub || s === sub)) hits.push(rows[i]._row);
+  }
+  if (!hits.length) return { ok: false, code: 'missing', error: 'הפריט הזה כבר לא נמצא בלשונית ' + M.EXP + '.' };
+  if (name === old) return { ok: true, explanations: rows, unchanged: true };
+
+  hits.forEach(function (r) { mSetText(sh, map, r, col, name); });
+
+  /* מדדים ומדדים פוטנציאליים שמשויכים לשם הישן */
+  var moved = {};
+  EXP_CASCADE.forEach(function (tab) {
+    var ts = book().getSheetByName(tab);
+    moved[tab] = 0;
+    if (!ts || ts.getLastRow() < 2) return;
+    var tm = mMap(ts);
+    if (tm['נושא'] === undefined || tm[col] === undefined) return;
+    mRead(ts).forEach(function (r) {
+      if (mTrim(r, 'נושא') === theme && (!sub || mTrim(r, 'תת נושא') === sub)) {
+        mSetText(ts, tm, r._row, col, name);
+        moved[tab]++;
+      }
+    });
+  });
+
+  mLog(who, sub ? theme + ' › ' + sub : theme, sub ? 'שינוי שם תת נושא' : 'שינוי שם נושא', col, old, name,
+    'עודכנו ' + moved[M.IND] + ' מדדים ו-' + moved[M.POT] + ' מדדים פוטנציאליים');
+  return {
+    ok: true,
+    explanations: mRead(sh),
+    indicators: mRead(mSheet(M.IND, IND_COLS)),
+    potentials: mRead(mSheet(M.POT, POT_COLS)),
+    moved: { indicators: moved[M.IND], potentials: moved[M.POT] }
+  };
 }
 
 /** השורה של נושא + תת נושא (ריק = הנושא עצמו), או null */

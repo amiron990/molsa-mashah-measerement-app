@@ -220,6 +220,26 @@
   .exp-meta{font-size:11.5px;color:var(--n3);margin-inline-end:auto}
   .exp-def{color:#B26A00}
   .exp-save[disabled]{opacity:.45;cursor:default}
+  .exp-sub > h3{display:flex;align-items:baseline;gap:10px}
+  .exp-link{
+    margin-inline-start:auto;background:none;border:0;padding:2px 4px;cursor:pointer;
+    font:inherit;font-size:12px;font-weight:500;color:var(--blue);
+  }
+  .exp-link:hover{text-decoration:underline}
+  .exp-renbox{
+    display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+    background:#F3F8FC;border:1px solid #CFE3F2;border-radius:10px;padding:10px 12px;margin-bottom:4px;
+  }
+  .exp-renin,.exp-addname{
+    flex:1 1 280px;min-width:0;font:inherit;font-size:14px;font-weight:600;color:var(--n5);
+    border:1px solid var(--n2);border-radius:8px;padding:8px 11px;background:#fff;
+  }
+  .exp-renin:focus,.exp-addname:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(6,136,202,.15)}
+  .exp-renhint{flex:1 0 100%;margin:2px 0 0;font-size:11.5px;color:var(--n3)}
+  .exp-addrow{margin-top:18px;padding-top:14px;border-top:1px solid var(--n2)}
+  .exp-addbox{background:#F7FAF7;border:1px dashed #9CC9A8;border-radius:10px;padding:12px 14px}
+  .exp-addbox > h3{font-size:14px;font-weight:700;color:var(--n5);margin:0 0 8px}
+  .exp-addbox .exp-addname{display:block;width:100%;box-sizing:border-box;margin-bottom:8px}
 
   /* ===== מסך ראשי ===== */
   .mg-kpis{grid-template-columns:repeat(4,1fr);margin-bottom:22px}
@@ -501,8 +521,8 @@
 <div class="toast" id="toast"></div>
 
 <script src="assets/data.js?v=20261214-2"></script>
-<script src="assets/themes_info.js?v=20261214-6"></script>
+<script src="assets/themes_info.js?v=20261214-7"></script>
 <script src="assets/collect.js?v=20261116-1"></script>
-<script src="assets/manage.js?v=20261214-6"></script>
+<script src="assets/manage.js?v=20261214-7"></script>
 </body>
 </html>

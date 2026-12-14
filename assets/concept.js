@@ -138,6 +138,7 @@
   };
 
   function rebuild() {
+    THEME_NAMES = THEMES.map(function (t) { return t.name; });
     SOURCE.forEach(function (d) {
       if (d && SUB_RENAMES[d.sub]) d.sub = SUB_RENAMES[d.sub];
     });
@@ -343,6 +344,9 @@
   function renderTree() {
     var cols = $('#treeCols');
     cols.innerHTML = '';
+    var cnt = $('#treeCount'), nSubs = 0;
+    THEMES.forEach(function (t) { nSubs += t.subs.length; });
+    if (cnt) cnt.innerHTML = '<span class="num">' + THEMES.length + '</span> נושאים · <span class="num">' + nSubs + '</span> תתי נושאים';
     THEMES.forEach(function (t) {
       var col = el('div', 'tcol');
 
@@ -1678,18 +1682,17 @@
    */
   function refreshThemeInfo() {
     var C = window.KYD && KYD.collect;
-    if (!C || !C.enabled() || !C.post || typeof THEME_INFO === 'undefined') return;
+    if (!C || !C.enabled() || !C.post || typeof applyThemeRows !== 'function') return;
     C.post({ action: 'themeInfo' }).then(function (r) {
-      if (!r || !r.explanations || !r.explanations.length) return;
-      r.explanations.forEach(function (e) {
-        var sub = SUB_RENAMES[e.sub] || e.sub;
-        var t = THEME_INFO[e.theme] || (THEME_INFO[e.theme] = { desc: '', subs: {} });
-        if (sub) (t.subs = t.subs || {})[sub] = e.desc;
-        else t.desc = e.desc;
+      if (!r || !r.explanations) return;
+      var rows = r.explanations.map(function (e) {
+        return { theme: e.theme, sub: SUB_RENAMES[e.sub] || e.sub, desc: e.desc };
       });
+      if (!applyThemeRows(rows)) return;
+      rebuild();
       if ($('#tree')) renderTree();
-      if ($('#list')) renderList();
-    }).catch(function () { /* השרת עוד בגרסה קודמת, או אין רשת — themes_info.js ממשיך לשמש */ });
+      if ($('#list')) { renderThemeSel(); renderList(); }
+    }).catch(function () { /* השרת עוד בגרסה קודמת, או אין רשת — data.js ו-themes_info.js ממשיכים לשמש */ });
   }
 
   /** סינון ראשוני מהכתובת — מגיע מלחיצה על תת נושא בעץ שבמסך תפיסת המדידה */

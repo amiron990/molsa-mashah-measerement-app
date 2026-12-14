@@ -28,6 +28,9 @@
     pot: [], pcmt: [], tsk: [],
     exp: [],         /* שורות לשונית «הסברי נושאים» */
     expDraft: {},    /* נוסח שנערך ועוד לא נשמר, לפי expKey — שורד בנייה מחדש של המסך */
+    expRen: null,    /* expKey של הנושא או תת הנושא ששמו בעריכה */
+    expAdd: null,    /* שם הנושא שטופס «תת נושא חדש» פתוח בו */
+    expFocus: false, /* להעביר את המיקוד לתיבה שנפתחה זה עתה */
     screen: 'home', view: 'ind', pview: 'pot',
     sel: null,       /* { kind, id } של הפריט הפתוח בחלונית; id ריק = חדש */
     openOnly: false, noRefOnly: false, popenOnly: false, lateOnly: false,
@@ -171,7 +174,9 @@
     updateComment: 'מעדכן הערה…',
     ingest: 'מושך הערות מהסדנה…',
     'export': 'מייצא…',
-    saveExplanation: 'שומר הסבר…'
+    saveExplanation: 'שומר הסבר…',
+    addSubtopic: 'מוסיף תת נושא…',
+    renameTopic: 'מעדכן את השם בגיליון…'
   };
 
   function busy(on, msg) {
@@ -303,6 +308,7 @@
       if (r.tasks) S.tsk = r.tasks;
       if (r.explanations) S.exp = r.explanations;
       if (r.explanation) mergeExp(r.explanation);
+      if (r.explanations || r.explanation) syncTaxonomy();
       if (r.scores) S.score = r.scores;
       if (r.changes) S.chg = r.changes;
       if (r.lists) S.lists = r.lists;
@@ -1233,16 +1239,100 @@
       '<button type="button" class="btn-primary exp-save"' + (dirty ? '' : ' disabled') + '>שמירה</button></div></div>';
   }
 
+  /** מפת הנושאים מהגיליון (S.exp) אל THEMES ו-THEME_INFO — כל המסך עובד לפיה מכאן */
+  function syncTaxonomy() {
+    if (typeof applyThemeRows !== 'function') return;
+    applyThemeRows(S.exp.map(function (r) {
+      return { theme: r['נושא'], sub: r['תת נושא'], desc: r['הסבר'] };
+    }));
+  }
+
+  /** כמה מדדים ומדדים פוטנציאליים משויכים לנושא (או לתת נושא בו) — לפני שינוי שם */
+  function linkedCount(theme, sub) {
+    var hit = function (r) {
+      return String(r['נושא']).trim() === theme && (!sub || String(r['תת נושא']).trim() === sub);
+    };
+    return { ind: S.ind.filter(hit).length, pot: S.pot.filter(hit).length };
+  }
+
+  /** כותרת של נושא או תת נושא, עם «שינוי שם» — או, כשהיא בעריכה, תיבת השם החדש */
+  function expHead(tag, theme, sub, extra) {
+    var name = sub || theme, attrs = ' data-t="' + esc(theme) + '" data-s="' + esc(sub || '') + '"';
+    if (S.expRen !== expKey(theme, sub)) {
+      return '<' + tag + ' class="exp-head">' + esc(name) + (extra || '') +
+        '<button type="button" class="exp-link exp-ren"' + attrs + '>שינוי שם</button></' + tag + '>';
+    }
+    var c = linkedCount(theme, sub);
+    return '<div class="exp-renbox"' + attrs + '>' +
+      '<input type="text" class="exp-renin" maxlength="150" value="' + esc(name) + '" aria-label="שם חדש ל' + esc(name) + '">' +
+      '<button type="button" class="btn-primary exp-rensave">שמירת השם</button>' +
+      '<button type="button" class="btn-ghost exp-rencancel">ביטול</button>' +
+      '<p class="exp-renhint">השם יתעדכן בכל המסכים. בגיליון יעודכנו גם ' + c.ind + ' מדדים ו-' + c.pot +
+      ' מדדים פוטנציאליים ש' + (sub ? 'משויכים לתת הנושא' : 'משויכים לנושא') + '.</p></div>';
+  }
+
+  function expAddBox(theme) {
+    if (S.expAdd !== theme) {
+      return '<button type="button" class="btn-ghost exp-add" data-t="' + esc(theme) + '">+ תת נושא חדש</button>';
+    }
+    return '<div class="exp-addbox" data-t="' + esc(theme) + '"><h3>תת נושא חדש ב' + esc(theme) + '</h3>' +
+      '<input type="text" class="exp-addname" maxlength="150" placeholder="שם תת הנושא" aria-label="שם תת הנושא">' +
+      '<textarea class="exp-tx exp-adddesc" rows="3" maxlength="5000" placeholder="הסבר (אפשר להוסיף גם אחר כך)" aria-label="הסבר לתת הנושא"></textarea>' +
+      '<div class="exp-foot"><span class="exp-meta">תת הנושא יתווסף בסוף הנושא, בגיליון ובכל המסכים.</span>' +
+      '<button type="button" class="btn-ghost exp-addcancel">ביטול</button>' +
+      '<button type="button" class="btn-primary exp-addsave">הוספה</button></div></div>';
+  }
+
   function renderExp() {
     var box = $('expList');
-    if (!DATA_THEMES.length) { box.innerHTML = '<p class="lead">לא נמצאה מפת הנושאים (data.js).</p>'; return; }
+    if (!DATA_THEMES.length) { box.innerHTML = '<p class="lead">לא נמצאה מפת הנושאים.</p>'; return; }
     box.innerHTML = DATA_THEMES.map(function (t) {
-      return '<section class="card exp-theme"><h2>' + esc(t.name) + '<span class="hint">הסבר לנושא</span></h2>' +
+      return '<section class="card exp-theme">' +
+        expHead('h2', t.name, '', '<span class="hint">נושא · ' + (t.subs || []).length + ' תתי נושאים</span>') +
         expItem(t.name, '') +
         (t.subs || []).map(function (s) {
-          return '<div class="exp-sub"><h3>' + esc(s) + '</h3>' + expItem(t.name, s) + '</div>';
-        }).join('') + '</section>';
+          return '<div class="exp-sub">' + expHead('h3', t.name, s) + expItem(t.name, s) + '</div>';
+        }).join('') +
+        '<div class="exp-addrow">' + expAddBox(t.name) + '</div></section>';
     }).join('');
+    var f = box.querySelector('.exp-renin') || box.querySelector('.exp-addname');
+    if (f && S.expFocus) { f.focus(); if (f.select) f.select(); S.expFocus = false; }
+  }
+
+  /** טיוטות שנכתבו תחת השם הישן — עוברות לשם החדש */
+  function rekeyDrafts(theme, sub, name) {
+    Object.keys(S.expDraft).forEach(function (k) {
+      var p = k.split('§'), t = p[0], s = p[1];
+      if (t !== theme || (sub && s !== sub)) return;
+      var nk = sub ? expKey(t, name) : expKey(name, s);
+      S.expDraft[nk] = S.expDraft[k];
+      delete S.expDraft[k];
+    });
+  }
+
+  function saveRename(rb) {
+    var t = rb.getAttribute('data-t'), s = rb.getAttribute('data-s');
+    var name = $q(rb, '.exp-renin').value.trim(), old = s || t;
+    if (!name) { toast('צריך לתת שם.', true); return; }
+    if (name === old) { S.expRen = null; render(); return; }
+    run('renameTopic', { topic: { theme: t, sub: s, name: name } }).then(function (r) {
+      rekeyDrafts(t, s, name);
+      S.expRen = null;
+      var m = r.moved || {};
+      toast('השם עודכן' + ((m.indicators || m.potentials)
+        ? ' · עודכנו ' + (m.indicators || 0) + ' מדדים ו-' + (m.potentials || 0) + ' מדדים פוטנציאליים' : ''));
+      render();
+    }).catch(function () { /* ההודעה הוצגה ב-run; תיבת השם נשארת פתוחה */ });
+  }
+
+  function saveAdd(ab) {
+    var t = ab.getAttribute('data-t');
+    var name = $q(ab, '.exp-addname').value.trim(), desc = $q(ab, '.exp-adddesc').value.trim();
+    if (!name) { toast('צריך לתת שם לתת הנושא.', true); return; }
+    run('addSubtopic', { subtopic: { theme: t, sub: name, desc: desc } }, 'תת הנושא נוסף').then(function () {
+      S.expAdd = null;
+      render();
+    }).catch(function () { /* ההודעה הוצגה ב-run; הטופס נשאר פתוח */ });
   }
 
   /** מצב «נערך» של פריט אחד, בלי לבנות את המסך מחדש (כדי לא לאבד את הסמן) */
@@ -1263,7 +1353,27 @@
       var item = e.target.closest('.exp-item');
       if (item && e.target.classList.contains('exp-tx')) expSync(item);
     });
+    box.addEventListener('keydown', function (e) {
+      var rb = e.target.classList.contains('exp-renin') && e.target.closest('.exp-renbox');
+      if (rb && e.key === 'Enter') { e.preventDefault(); saveRename(rb); }
+      if (rb && e.key === 'Escape') { S.expRen = null; render(); }
+      var ab = e.target.classList.contains('exp-addname') && e.target.closest('.exp-addbox');
+      if (ab && e.key === 'Enter') { e.preventDefault(); $q(ab, '.exp-adddesc').focus(); }
+      if (ab && e.key === 'Escape') { S.expAdd = null; render(); }
+    });
     box.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      if (b.classList.contains('exp-ren')) {
+        S.expRen = expKey(b.getAttribute('data-t'), b.getAttribute('data-s'));
+        S.expFocus = true; render(); return;
+      }
+      if (b.classList.contains('exp-rencancel')) { S.expRen = null; render(); return; }
+      if (b.classList.contains('exp-rensave')) { saveRename(b.closest('.exp-renbox')); return; }
+      if (b.classList.contains('exp-add')) { S.expAdd = b.getAttribute('data-t'); S.expFocus = true; render(); return; }
+      if (b.classList.contains('exp-addcancel')) { S.expAdd = null; render(); return; }
+      if (b.classList.contains('exp-addsave')) { saveAdd(b.closest('.exp-addbox')); return; }
+
       var item = e.target.closest('.exp-item');
       if (!item) return;
       var t = item.getAttribute('data-t'), s = item.getAttribute('data-s'), key = expKey(t, s);
