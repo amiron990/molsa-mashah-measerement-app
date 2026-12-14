@@ -16,6 +16,10 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
     });
   };
+  /* ההסבר העסקי לנושא או לתת נושא (assets/themes_info.js). '' כשאין, או כשהקובץ לא נטען. */
+  var descOf = function (theme, sub) {
+    return typeof themeDesc === 'function' ? themeDesc(theme, sub) : '';
+  };
 
   var NATIONAL = META.national || 'ארצי';
 
@@ -126,7 +130,16 @@
   var SOURCE = INDICATORS;
   var CORE = [], SUBCOUNT = {};
 
+  /* שמות תתי נושאים שהוחלפו. רשימת המדדים בגיליון עלולה עוד להחזיק את השם הישן,
+     ובלי ההמרה המדדים שלה לא היו נספרים תחת תת הנושא שבמפה. */
+  var SUB_RENAMES = {
+    'רמה מקצועית ופיתוח מקצועי': 'דרגה מקצועית ופיתוח מקצועי'
+  };
+
   function rebuild() {
+    SOURCE.forEach(function (d) {
+      if (d && SUB_RENAMES[d.sub]) d.sub = SUB_RENAMES[d.sub];
+    });
     CORE = SOURCE.filter(function (d) {
       return d.core === 1 && THEME_NAMES.indexOf(d.theme) >= 0;
     });
@@ -272,6 +285,9 @@
     if (n) lbl.addEventListener('click', function () { focusSub(theme, sub, wrap); });
     wrap.appendChild(lbl);
 
+    var sd = descOf(theme, sub);
+    if (sd) wrap.appendChild(el('p', 'sdesc', esc(sd)));
+
     if (!RATING_ON) return wrap;
 
     var vt = el('div', 'vt');
@@ -333,6 +349,9 @@
         '<div class="nm">' + esc(t.name) + '</div>' +
         '<div class="ct">' + t.subs.length + ' תתי נושאים</div>'));
 
+      var td = descOf(t.name);
+      if (td) col.appendChild(el('p', 'tdesc', esc(td)));
+
       var box = el('div', 'subs');
       t.subs.forEach(function (s) {
         box.appendChild(subNode(t.name, s));
@@ -352,6 +371,13 @@
       tg.classList.toggle('on', on);
       tg.setAttribute('aria-pressed', String(on));
       lg.hidden = !on;
+    });
+
+    var dt = $('#descToggle');
+    if (dt) dt.addEventListener('click', function () {
+      var on = tree.classList.toggle('descs');
+      dt.classList.toggle('on', on);
+      dt.setAttribute('aria-pressed', String(on));
     });
   }
 
@@ -726,8 +752,12 @@
     groups.forEach(function (g) {
       var col = el('div', 'hcol');
       col.appendChild(el('h3', null, esc(g.theme) + '<span class="n">' + g.count + ' מדדים</span>'));
+      var td = descOf(g.theme);
+      if (td) col.appendChild(el('p', 'hdesc', esc(td)));
       g.subs.forEach(function (s) {
         col.appendChild(el('div', 'hsub', esc(s.sub)));
+        var sd = descOf(g.theme, s.sub);
+        if (sd) col.appendChild(el('p', 'hsdesc', esc(sd)));
         var cw = el('div', 'hcards');
         s.items.forEach(function (d) { cw.appendChild(card(d)); });
         col.appendChild(cw);
