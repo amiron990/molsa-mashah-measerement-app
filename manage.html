@@ -263,7 +263,9 @@
   .mg-bar:hover .lb{color:var(--blue)}
   .mg-bar:focus-visible{outline:2px solid var(--blue)}
   .mg-bar .nt{font-size:11.5px;color:var(--bad-ink);font-weight:700;white-space:nowrap}
-  .mg-tbl td.late{color:var(--bad-ink);font-weight:700}
+  /* עמודת הסטטוס של מדד פוטנציאלי היא המשימה — שתהיה קריאה גם כשהנוסח ארוך */
+  .mg-tbl td.task{min-width:190px}
+  .mg-tbl td.task .st{white-space:normal;line-height:1.35;display:inline-block}
   /* מחיקה — אדום, כדי שלא תתבלבל עם «סגירה» שבאותו פס */
   .mg-drawer .df .mg-del{color:var(--bad-ink);border-color:rgba(176,31,62,.35)}
   .mg-drawer .df .mg-del:hover{background:rgba(242,66,102,.08);border-color:var(--bad-ink);color:var(--bad-ink)}
@@ -304,12 +306,11 @@
 
 <div class="wrap">
 
-  <!-- מעבר בין מסכי הניהול. ה-hash שבכתובת (#home, #ind, #pot, #tsk) שומר את המסך ברענון. -->
+  <!-- מעבר בין מסכי הניהול. ה-hash שבכתובת (#home, #ind, #pot, #exp) שומר את המסך ברענון. -->
   <div class="mg-screens" id="screenTabs" role="tablist" aria-label="מסכי הניהול">
     <button type="button" data-s="home" class="on">מסך ראשי</button>
     <button type="button" data-s="ind">מדדים</button>
     <button type="button" data-s="pot">פוטנציאל מדדים</button>
-    <button type="button" data-s="tsk">משימות</button>
     <button type="button" data-s="exp">הסברי נושאים</button>
   </div>
 
@@ -335,9 +336,9 @@
         <div class="bars" id="potBars"></div>
       </section>
       <section class="card">
-        <h2>משימות פתוחות לפי גורם אחראי</h2>
-        <p class="lead">משימות שטרם בוצעו, מהגורם העמוס ביותר. משימה שמועד הביצוע שלה עבר נספרת כ«באיחור».</p>
-        <div class="bars" id="tskBars"></div>
+        <h2>מדדים פוטנציאליים לפי משימה</h2>
+        <p class="lead">הסטטוס של כל מדד פוטנציאלי הוא המשימה שהוא ממתין לה, בסדר ההתקדמות — מהבחינה העקרונית ועד הכניסה למפה. לחיצה פותחת את הרשימה המסוננת.</p>
+        <div class="bars" id="stBars"></div>
       </section>
     </div>
   </section>
@@ -402,7 +403,7 @@
 
   <!-- ===== יומן שינויים ===== -->
   <section id="viewChg" hidden>
-    <p class="mg-note">300 הרשומות האחרונות, מהחדשה לישנה, של כל ממשק הניהול — מדדים, מדדים פוטנציאליים (POT-…) ומשימות (TSK-…). היומן המלא נשמר בלשונית «יומן שינויים» בגיליון.</p>
+    <p class="mg-note">300 הרשומות האחרונות, מהחדשה לישנה, של כל ממשק הניהול — מדדים, מדדים פוטנציאליים (POT-…) והסברי נושאים. היומן המלא נשמר בלשונית «יומן שינויים» בגיליון.</p>
     <div class="tblwrap">
       <table class="tbl mg-tbl">
         <thead><tr><th>מתי</th><th>מי</th><th>פעולה</th><th>פריט</th><th>שדה</th><th>מ־</th><th>ל־</th><th>סיבה</th></tr></thead>
@@ -439,7 +440,7 @@
       </div>
       <div class="tblwrap">
         <table class="tbl mg-tbl">
-          <thead><tr><th>מזהה זמני</th><th>שם מדד</th><th>נושא</th><th>תת נושא</th><th>מקור הנתונים</th><th>יחידת מידה</th><th>סטטוס</th><th>הערות פתוחות</th><th>עודכן</th></tr></thead>
+          <thead><tr><th>מזהה זמני</th><th>שם מדד</th><th>סטטוס — המשימה</th><th>נושא</th><th>תת נושא</th><th>מקור הנתונים</th><th>הערות פתוחות</th><th>עודכן</th></tr></thead>
           <tbody id="potBody"></tbody>
         </table>
       </div>
@@ -456,28 +457,6 @@
       </div>
       <div id="pcmtList"></div>
     </section>
-  </section>
-
-  <!-- ===== מסך המשימות ===== -->
-  <section id="scr_tsk" hidden>
-    <div class="filters">
-      <label class="search">
-        <input type="search" id="tq" placeholder="חיפוש משימה…" aria-label="חיפוש משימה">
-        <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      </label>
-      <select class="fsel" id="tStatus" aria-label="סינון לפי סטטוס"></select>
-      <select class="fsel" id="tOwner" aria-label="סינון לפי גורם לביצוע"></select>
-      <div class="chips" style="margin-inline-start:auto">
-        <button class="chip" id="lateOnly" type="button">רק באיחור</button>
-        <button class="btn-primary" id="newTskBtn" type="button">+ משימה</button>
-      </div>
-    </div>
-    <div class="tblwrap">
-      <table class="tbl mg-tbl">
-        <thead><tr><th>מזהה</th><th>כותרת המשימה</th><th>גורם לביצוע</th><th>נפתחה</th><th>לביצוע עד</th><th>סטטוס</th><th>עודכן</th></tr></thead>
-        <tbody id="tskBody"></tbody>
-      </table>
-    </div>
   </section>
 
   <!-- ===== מסך הסברי הנושאים ===== -->
@@ -523,6 +502,6 @@
 <script src="assets/data.js?v=20261214-2"></script>
 <script src="assets/themes_info.js?v=20261214-7"></script>
 <script src="assets/collect.js?v=20261116-1"></script>
-<script src="assets/manage.js?v=20261214-7"></script>
+<script src="assets/manage.js?v=20261214-8"></script>
 </body>
 </html>

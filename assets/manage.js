@@ -4,8 +4,9 @@
    ארבעה מסכים בדף אחד, מאחורי כניסה אחת:
      ראשי          — מדדי-על ושני גרפים
      מדדים         — «אינדיקטורים», «הערות ודיון», «יומן שינויים»
-     פוטנציאל מדדים — «מדדים פוטנציאליים», «הערות מדדים פוטנציאליים»
-     משימות        — «משימות»
+     פוטנציאל מדדים — «מדדים פוטנציאליים», «הערות מדדים פוטנציאליים».
+                      הסטטוס של כל מדד פוטנציאלי הוא המשימה שלו — אין טבלת משימות נפרדת.
+     הסברי נושאים  — «הסברי נושאים»
    כל הלשוניות מוקמות ב-tools/apps-script/Manage.gs. הכתובת היא אותה נקודת
    קליטה של הסדנה — נקראת מ-collect.js כדי שלא יהיה לה עותק שני.
 
@@ -25,7 +26,7 @@
   var S = {
     who: '', pass: '',
     ind: [], cmt: [], chg: [], lists: {}, score: {},
-    pot: [], pcmt: [], tsk: [],
+    pot: [], pcmt: [],
     exp: [],         /* שורות לשונית «הסברי נושאים» */
     expDraft: {},    /* נוסח שנערך ועוד לא נשמר, לפי expKey — שורד בנייה מחדש של המסך */
     expRen: null,    /* expKey של הנושא או תת הנושא ששמו בעריכה */
@@ -33,7 +34,7 @@
     expFocus: false, /* להעביר את המיקוד לתיבה שנפתחה זה עתה */
     screen: 'home', view: 'ind', pview: 'pot',
     sel: null,       /* { kind, id } של הפריט הפתוח בחלונית; id ריק = חדש */
-    openOnly: false, noRefOnly: false, popenOnly: false, lateOnly: false,
+    openOnly: false, noRefOnly: false, popenOnly: false,
     reply: null      /* מזהה ההערה שתיבת התגובה פתוחה עליה */
   };
 
@@ -64,7 +65,7 @@
     { h: 'הסבר על שיטת המדידה', t: 'area', wide: 1 },
     { h: 'נושא', t: 'list', src: 'themes' },
     { h: 'תת נושא', t: 'list', src: 'subs' },
-    { h: 'סטטוס', t: 'list', src: 'סטטוס פוטנציאל', wide: 1 },
+    { h: 'סטטוס', t: 'list', src: 'סטטוס פוטנציאל', wide: 1, lab: 'סטטוס — המשימה הבאה של המדד' },
     { sep: 'פרמטרים אנליטיים' },
     { h: 'אופן חישוב', t: 'area', wide: 1 },
     { h: 'מקור הנתונים', t: 'combo', also: 'מקור המידע' },
@@ -72,28 +73,22 @@
     { h: 'כיוון רצוי', t: 'sel', opts: [['1', 'ערך גבוה = טוב'], ['0', 'ערך נמוך = טוב']] }
   ];
 
-  var TSK_FIELDS = [
-    { h: 'מזהה משימה', t: 'text', lock: 1, ph: 'ריק = TSK-### הפנוי הבא' },
-    { h: 'כותרת המשימה', t: 'text', wide: 1 },
-    { h: 'פירוט המשימה', t: 'area', wide: 1 },
-    { h: 'גורם לביצוע', t: 'combo' },
-    { h: 'סטטוס', t: 'list', src: 'סטטוס משימה' },
-    { h: 'תאריך פתיחה', t: 'date' },
-    { h: 'תאריך לביצוע', t: 'date' },
-    { h: 'הערות ביצוע', t: 'area', wide: 1 }
-  ];
-
   /* ברירות המחדל של הרשימות, אם השרת עוד לא פורסם מחדש ואינו מחזיר אותן */
   var DEF_LISTS = {
     'סטטוס': ['פעיל', 'בבחינה', 'בתהליך פיתוח', 'יורד'],
     'סטטוס טיפול': ['פתוח', 'בבדיקה', 'טופל', 'נדחה'],
-    'סטטוס פוטנציאל': ['בחינה ראשונית', 'בבדיקה מול יחידת הדאטה', 'בתהליך שליפה',
-                       'בתהליך בדיקה של שליפות הנתונים', 'מחכה לאישור עסקי', 'אושר'],
-    'סטטוס משימה': ['טרם החל', 'בתהליך', 'בוצע']
+    'סטטוס פוטנציאל': ['ממתינים לבחינה עקרונית', 'אושרו עקרונית, ממתינים להגדרת שליפה',
+                       'בתהליך שליפה', 'בבדיקת נתוני השליפה', 'ממתינים לאישור עסקי',
+                       'אושר — מוכן לכניסה למפה', 'לא זמין', 'נדחה']
   };
 
+  /* סטטוסים שבהם למדד הפוטנציאלי אין עוד משימה פתוחה. «אושר» — הנוסח הישן. */
+  var POT_DONE = { 'אושר — מוכן לכניסה למפה': 1, 'אושר': 1, 'לא זמין': 1, 'נדחה': 1 };
+  var POT_WAIT_PULL = 'אושרו עקרונית, ממתינים להגדרת שליפה';
+  function potOpen(r) { return !POT_DONE[String(r['סטטוס'] || '').trim()]; }
+
   /**
-   * שלוש הישויות שהחלונית יודעת לערוך.
+   * שתי הישויות שהחלונית יודעת לערוך.
    *   thread  — תחום ההערות (ind / pot), או null כשאין לישות שרשור הערות
    *   reason  — האם סיבת השינוי חובה
    */
@@ -106,14 +101,9 @@
     },
     pot: {
       fields: POT_FIELDS, idCol: 'מזהה זמני', nameCol: 'שם מדד', rows: function () { return S.pot; },
-      defs: { 'סטטוס': 'בחינה ראשונית' },
+      defs: { 'סטטוס': 'ממתינים לבחינה עקרונית' },
       thread: 'pot', reason: true, noun: 'מדד פוטנציאלי', fresh: 'מדד פוטנציאלי חדש', add: 'הוספת מדד פוטנציאלי',
       del: true
-    },
-    tsk: {
-      fields: TSK_FIELDS, idCol: 'מזהה משימה', nameCol: 'כותרת המשימה', rows: function () { return S.tsk; },
-      defs: { 'סטטוס': 'טרם החל' },
-      thread: null, reason: false, noun: 'משימה', fresh: 'משימה חדשה', add: 'הוספת משימה'
     }
   };
 
@@ -123,15 +113,16 @@
     'פעיל': 'st-active', 'בבחינה': 'st-check', 'בתהליך פיתוח': 'st-new', 'יורד': 'st-down',
     'בחינה ראשונית': 'st-reword', 'בבדיקה מול יחידת הדאטה': 'st-new', 'בתהליך שליפה': 'st-new',
     'בתהליך בדיקה של שליפות הנתונים': 'st-new', 'מחכה לאישור עסקי': 'st-check', 'אושר': 'st-active',
-    'טרם החל': 'st-reword', 'בתהליך': 'st-new', 'בוצע': 'st-active'
+    'ממתינים לבחינה עקרונית': 'st-reword', 'אושרו עקרונית, ממתינים להגדרת שליפה': 'st-check',
+    'בבדיקת נתוני השליפה': 'st-new', 'ממתינים לאישור עסקי': 'st-check',
+    'אושר — מוכן לכניסה למפה': 'st-active', 'לא זמין': 'st-down', 'נדחה': 'st-down'
   };
   var CMT_CLASS = { 'פתוח': 'open', 'בבדיקה': 'check', 'טופל': 'done', 'נדחה': 'rej' };
 
   var SCREENS = {
-    home: { title: 'ניהול — מסך ראשי', tag: 'תמונת מצב של המדדים, המדדים הפוטנציאליים והמשימות הפתוחות.' },
+    home: { title: 'ניהול — מסך ראשי', tag: 'תמונת מצב של המדדים ושל המדדים הפוטנציאליים — והמשימה שכל אחד מהם ממתין לה.' },
     ind: { title: 'ניהול מדדים', tag: 'המדדים, ההערות והחלטות הצוות — כולם בגיליון אחד. כל שינוי נרשם ביומן עם השם, המועד והסיבה.' },
-    pot: { title: 'ניהול פוטנציאל מדדים', tag: 'מדדים שנבחנים לפני כניסה למפה — מהבחינה הראשונית ועד האישור העסקי. אותה שיטה כמו המדדים: הערות, החלטות ויומן.' },
-    tsk: { title: 'ניהול משימות', tag: 'משימות הצוות, הגורם לביצוע ומועד היעד. כל שינוי נרשם ביומן.' },
+    pot: { title: 'ניהול פוטנציאל מדדים', tag: 'מדדים שנבחנים לפני כניסה למפה. הסטטוס של כל מדד הוא המשימה שלו — מהבחינה העקרונית, דרך הגדרת השליפה ועד האישור. הערות, החלטות ויומן כמו במדדים.' },
     exp: { title: 'הסברי נושאים ותתי נושאים', tag: 'ההסברים העסקיים שמוצגים ב-i ובמסך ההסברים המתודולוגיים. נשמרים בלשונית «הסברי נושאים», וכל שינוי נרשם ביומן עם הנוסח הקודם.' }
   };
 
@@ -305,7 +296,6 @@
       if (r.comments) S.cmt = r.comments;
       if (r.potentials) S.pot = r.potentials;
       if (r.potComments) S.pcmt = r.potComments;
-      if (r.tasks) S.tsk = r.tasks;
       if (r.explanations) S.exp = r.explanations;
       if (r.explanation) mergeExp(r.explanation);
       if (r.explanations || r.explanation) syncTaxonomy();
@@ -377,8 +367,8 @@
       if (g.added || g.updated) {
         toast('נמשכו מהסדנה: ' + (g.added || 0) + ' הערות חדשות, ' + (g.updated || 0) + ' עודכנו');
       }
-      if (!r.potentials && !r.tasks) {
-        toast('השרת עדיין בגרסה הקודמת — פרסמו מחדש את ה-Web App כדי להפעיל פוטנציאל מדדים ומשימות.', true);
+      if (!r.potentials) {
+        toast('השרת עדיין בגרסה הקודמת — פרסמו מחדש את ה-Web App כדי להפעיל את פוטנציאל המדדים.', true);
       }
     });
   }
@@ -449,12 +439,6 @@
 
   /* ---------- מסך ראשי ---------- */
 
-  function isOpenTask(t) { return String(t['סטטוס']).trim() !== 'בוצע'; }
-  function isLate(t) {
-    var due = String(t['תאריך לביצוע'] || '').trim();
-    return isOpenTask(t) && !!due && due < today();
-  }
-
   function kpi(v, label, sub, go) {
     return '<button type="button" class="kpi mg-kpi" data-go="' + esc(go) + '">' +
       '<div class="v">' + v + '</div><div class="l">' + esc(label) + '</div>' +
@@ -484,15 +468,14 @@
     var liveInd = S.ind.filter(live);
     var onMap = liveInd.filter(function (r) { return inMap(r) === '1'; });
     var noRefN = onMap.filter(noRef).length;
-    var approved = S.pot.filter(function (p) { return String(p['סטטוס']).trim() === 'אושר'; }).length;
-    var open = S.tsk.filter(isOpenTask);
-    var late = open.filter(isLate).length;
+    var open = S.pot.filter(potOpen);
+    var waitPull = S.pot.filter(function (p) { return String(p['סטטוס']).trim() === POT_WAIT_PULL; }).length;
 
     $('homeKpis').innerHTML =
       kpi(liveInd.length, 'מדדים במערכת', onMap.length + ' מוצגים במפה', 'ind') +
       kpi(noRefN, 'מדדים ללא התייחסות', 'מתוך ' + onMap.length + ' שבמפה — בלי דירוג ובלי הערה', 'noref') +
-      kpi(S.pot.length, 'מדדים פוטנציאליים', approved + ' אושרו', 'pot') +
-      kpi(open.length, 'משימות פתוחות', late ? '<span class="late">' + late + ' באיחור</span>' : 'אין משימות באיחור', 'tsk');
+      kpi(S.pot.length, 'מדדים פוטנציאליים', open.length + ' עם משימה פתוחה', 'pot') +
+      kpi(waitPull, 'ממתינים להגדרת שליפה', 'אושרו עקרונית — המשימה הבאה היא הגדרת השליפה', 'pull');
 
     /* מדדים פוטנציאליים לפי נושא — כל חמשת הנושאים, גם מה שעוד ריק */
     var byTheme = {}, statuses = {};
@@ -511,22 +494,20 @@
     if (byTheme['']) tItems.push({ key: '__none', label: 'ללא נושא', n: byTheme[''], tip: tipOf(statuses['']) });
     $('potBars').innerHTML = barsHtml(tItems, 'pot');
 
-    /* משימות פתוחות לפי גורם — מהגדול לקטן; האיחור נכתב במילים, לא רק בצבע */
-    var byOwner = {}, lateBy = {};
-    open.forEach(function (t) {
-      var o = String(t['גורם לביצוע'] || '').trim();
-      byOwner[o] = (byOwner[o] || 0) + 1;
-      if (isLate(t)) lateBy[o] = (lateBy[o] || 0) + 1;
+    /* מדדים פוטנציאליים לפי סטטוס — כלומר לפי המשימה שהם ממתינים לה, בסדר ההתקדמות */
+    var bySt = {};
+    S.pot.forEach(function (p) {
+      var st = String(p['סטטוס'] || '').trim();
+      bySt[st] = (bySt[st] || 0) + 1;
     });
-    var oItems = Object.keys(byOwner).map(function (o) {
-      return {
-        key: o || '__none', label: o || 'ללא גורם', n: byOwner[o],
-        note: lateBy[o] ? lateBy[o] + ' באיחור' : '',
-        tip: byOwner[o] + ' פתוחות' + (lateBy[o] ? ', ' + lateBy[o] + ' מהן באיחור' : '')
-      };
-    }).sort(function (a, b) { return b.n - a.n || a.label.localeCompare(b.label, 'he'); });
-    $('tskBars').innerHTML = oItems.length ? barsHtml(oItems, 'tsk')
-      : '<div class="empty">אין משימות פתוחות</div>';
+    var order = list('סטטוס פוטנציאל').slice();
+    Object.keys(bySt).forEach(function (k) { if (k && order.indexOf(k) < 0) order.push(k); });
+    var sItems = order.filter(function (k) { return bySt[k]; }).map(function (k) {
+      return { key: k, label: k, n: bySt[k], tip: bySt[k] + ' מדדים' };
+    });
+    if (bySt['']) sItems.push({ key: '__none', label: 'ללא סטטוס', n: bySt[''] });
+    $('stBars').innerHTML = sItems.length ? barsHtml(sItems, 'st')
+      : '<div class="empty">עדיין אין מדדים פוטנציאליים</div>';
   }
 
   function tipOf(m) {
@@ -607,8 +588,10 @@
 
   function potMatches(r) {
     var q = $('pq').value.trim().toLowerCase();
+    if ($('pStatus').value === '__open' && !potOpen(r)) return false;
     var pairs = [['pTheme', 'נושא'], ['pSub', 'תת נושא'], ['pStatus', 'סטטוס'], ['pSource', 'מקור הנתונים']];
     for (var i = 0; i < pairs.length; i++) {
+      if (pairs[i][0] === 'pStatus' && $('pStatus').value === '__open') continue;
       var v = $(pairs[i][0]).value;
       if (v === '__none') { if (String(r[pairs[i][1]] || '').trim()) return false; continue; }
       if (v && String(r[pairs[i][1]] || '') !== v) return false;
@@ -619,22 +602,24 @@
   }
 
   function renderPot() {
-    var theme = $('pTheme').value;
+    var theme = $('pTheme').value, status = $('pStatus').value;
     fillSel('pTheme', 'כל הנושאים', values(S.pot, 'נושא', themeNames()));
     if (theme === '__none') $('pTheme').insertAdjacentHTML('beforeend', '<option value="__none" selected>ללא נושא</option>');
     fillSel('pSub', 'כל תתי הנושאים', values(S.pot, 'תת נושא', subsOf($('pTheme').value === '__none' ? '' : $('pTheme').value)));
-    fillSel('pStatus', 'כל הסטטוסים', list('סטטוס פוטנציאל'));
+    fillSel('pStatus', 'כל הסטטוסים', [['__open', 'כל המשימות הפתוחות']].concat(potStatuses()));
+    if (status === '__none') $('pStatus').insertAdjacentHTML('beforeend', '<option value="__none" selected>ללא סטטוס</option>');
     fillSel('pSource', 'כל מקורות הנתונים', values(S.pot, 'מקור הנתונים', []));
 
     var order = list('סטטוס פוטנציאל');
     var rows = S.pot.filter(potMatches).sort(function (a, b) {
-      return String(a['נושא']).localeCompare(String(b['נושא']), 'he') ||
-             order.indexOf(a['סטטוס']) - order.indexOf(b['סטטוס']) ||
+      return potKey(order, a) - potKey(order, b) ||
+             String(a['נושא']).localeCompare(String(b['נושא']), 'he') ||
+             String(a['תת נושא']).localeCompare(String(b['תת נושא']), 'he') ||
              String(a['שם מדד']).localeCompare(String(b['שם מדד']), 'he');
     });
 
     if (!rows.length) {
-      $('potBody').innerHTML = '<tr><td colspan="9" class="empty">' +
+      $('potBody').innerHTML = '<tr><td colspan="8" class="empty">' +
         (S.pot.length ? 'אין מדדים פוטנציאליים תואמים' : 'עדיין אין מדדים פוטנציאליים. «+ מדד פוטנציאלי» מוסיף את הראשון.') +
         '</td></tr>';
       return;
@@ -645,68 +630,39 @@
         '<td class="id">' + esc(r['מזהה זמני']) + '</td>' +
         '<td class="nm">' + esc(r['שם מדד'] || '(ללא שם)') +
           (r['הסבר על שיטת המדידה'] ? '<span class="sb">' + esc(clip(r['הסבר על שיטת המדידה'], 90)) + '</span>' : '') + '</td>' +
+        '<td class="task">' + stPill(r['סטטוס']) + '</td>' +
         '<td class="mut">' + esc(r['נושא']) + '</td>' +
         '<td class="mut">' + esc(r['תת נושא']) + '</td>' +
         '<td class="mut">' + esc(r['מקור הנתונים']) + '</td>' +
-        '<td class="mut">' + esc(r['יחידת מידה']) + '</td>' +
-        '<td>' + stPill(r['סטטוס']) + '</td>' +
         '<td><span class="oc' + (n ? '' : ' zero') + '">' + (n || '—') + '</span></td>' +
         '<td class="mut">' + esc(r['עודכן בתאריך']) + '</td>' +
         '</tr>';
     }).join('');
   }
 
+  /** סטטוסי המדדים הפוטנציאליים בסדר ההתקדמות, ואחריהם ערכים ישנים שעוד נמצאים בגיליון */
+  function potStatuses() {
+    var out = list('סטטוס פוטנציאל').slice();
+    values(S.pot, 'סטטוס', []).forEach(function (v) { if (out.indexOf(v) < 0) out.push(v); });
+    return out;
+  }
+
+  /** מקום בסדר ההתקדמות; סטטוס שאינו ברשימה — בסוף */
+  function rank(order, v) {
+    var i = order.indexOf(String(v || '').trim());
+    return i < 0 ? order.length : i;
+  }
+
+  /* סדר הטבלה: קודם משימות פתוחות, מהמתקדמת ביותר (הכי קרובה לכניסה למפה);
+     אחריהן מדדים שאין להם עוד משימה — אושר, לא זמין, נדחה */
+  function potKey(order, r) {
+    var k = rank(order, r['סטטוס']);
+    return potOpen(r) ? -k : 100 + k;
+  }
+
   function clip(s, n) {
     s = String(s || '').replace(/\s+/g, ' ').trim();
     return s.length > n ? s.slice(0, n - 1) + '…' : s;
-  }
-
-  /* ---------- מסך המשימות ---------- */
-
-  function tskMatches(r) {
-    var q = $('tq').value.trim().toLowerCase();
-    var st = $('tStatus').value, ow = $('tOwner').value;
-    if (st === '__open') { if (!isOpenTask(r)) return false; }
-    else if (st && String(r['סטטוס'] || '') !== st) return false;
-    if (ow === '__none') { if (String(r['גורם לביצוע'] || '').trim()) return false; }
-    else if (ow && String(r['גורם לביצוע'] || '') !== ow) return false;
-    if (S.lateOnly && !isLate(r)) return false;
-    if (q && hay(r, ['מזהה משימה', 'כותרת המשימה', 'פירוט המשימה', 'גורם לביצוע', 'הערות ביצוע']).indexOf(q) < 0) return false;
-    return true;
-  }
-
-  function renderTsk() {
-    var owner = $('tOwner').value;
-    fillSel('tStatus', 'כל הסטטוסים', [['__open', 'פתוחות (טרם החל + בתהליך)']].concat(list('סטטוס משימה')));
-    fillSel('tOwner', 'כל הגורמים', values(S.tsk, 'גורם לביצוע', []));
-    if (owner === '__none') $('tOwner').insertAdjacentHTML('beforeend', '<option value="__none" selected>ללא גורם</option>');
-
-    var order = list('סטטוס משימה');
-    var rows = S.tsk.filter(tskMatches).sort(function (a, b) {
-      return order.indexOf(a['סטטוס']) - order.indexOf(b['סטטוס']) ||
-             String(a['תאריך לביצוע'] || '9999').localeCompare(String(b['תאריך לביצוע'] || '9999')) ||
-             String(a['מזהה משימה']).localeCompare(String(b['מזהה משימה']));
-    });
-
-    if (!rows.length) {
-      $('tskBody').innerHTML = '<tr><td colspan="7" class="empty">' +
-        (S.tsk.length ? 'אין משימות תואמות' : 'עדיין אין משימות. «+ משימה» מוסיפה את הראשונה.') + '</td></tr>';
-      return;
-    }
-    $('tskBody').innerHTML = rows.map(function (r) {
-      var late = isLate(r);
-      return '<tr data-kind="tsk" data-id="' + esc(r['מזהה משימה']) + '">' +
-        '<td class="id">' + esc(r['מזהה משימה']) + '</td>' +
-        '<td class="nm">' + esc(r['כותרת המשימה'] || '(ללא כותרת)') +
-          (r['פירוט המשימה'] ? '<span class="sb">' + esc(clip(r['פירוט המשימה'], 90)) + '</span>' : '') + '</td>' +
-        '<td class="mut">' + esc(r['גורם לביצוע'] || '—') + '</td>' +
-        '<td class="mut">' + esc(r['תאריך פתיחה']) + '</td>' +
-        '<td class="mut' + (late ? ' late' : '') + '">' + esc(r['תאריך לביצוע'] || '—') +
-          (late ? ' · באיחור' : '') + '</td>' +
-        '<td>' + stPill(r['סטטוס']) + '</td>' +
-        '<td class="mut">' + esc(r['עודכן בתאריך']) + '</td>' +
-        '</tr>';
-    }).join('');
   }
 
   /* ---------- חלונית העריכה ---------- */
@@ -715,7 +671,7 @@
     if (f.sep) return '<div class="mg-sep">' + esc(f.sep) + '</div>';
     var id = 'f_' + i;
     var cls = 'mg-f' + (f.wide ? ' wide' : '');
-    var head = '<label class="' + cls + '"><span>' + esc(f.h) + '</span>';
+    var head = '<label class="' + cls + '"><span>' + esc(f.lab || f.h) + '</span>';
 
     if (f.t === 'area') {
       return head + '<textarea id="' + id + '">' + esc(val) + '</textarea></label>';
@@ -766,7 +722,6 @@
     var r = isNew ? {} : (byKey(e.rows(), e.idCol, id) || {});
     if (isNew) {
       for (var k in e.defs) r[k] = e.defs[k];
-      if (kind === 'tsk') r['תאריך פתיחה'] = today();
     }
     S.sel = { kind: kind, id: id || '' };
     S.reply = null;
@@ -784,7 +739,7 @@
           e.fields.map(function (f, i) { return field(kind, f, i, r[f.h] || '', isNew); }).join('') +
           '<label class="mg-f wide' + (e.reason ? ' req' : '') + '"><span>' +
           (e.reason ? 'סיבת השינוי — נרשמת ביומן' : 'סיבת השינוי — לא חובה, נרשמת ביומן') + '</span>' +
-          '<input id="f_reason" placeholder="' + (kind === 'tsk' ? 'למשל: הוקדם בעקבות ישיבת צוות'
+          '<input id="f_reason" placeholder="' + (kind === 'pot' ? 'למשל: השליפה הוגדרה מול יחידת הדאטה'
             : 'למשל: אוחד עם מדד 1042 בעקבות הערות הסדנה') + '"></label>' +
         '</div>';
 
@@ -1158,7 +1113,7 @@
     $('cPot').textContent = S.pot.length || '';
     $('cPcmt').textContent = S.pcmt.length || '';
 
-    ['home', 'ind', 'pot', 'tsk', 'exp'].forEach(function (s) {
+    ['home', 'ind', 'pot', 'exp'].forEach(function (s) {
       $('scr_' + s).hidden = S.screen !== s;
     });
 
@@ -1190,8 +1145,6 @@
       if (S.pview === 'pot') renderPot();
       else renderCmt('pot');
     }
-
-    if (S.screen === 'tsk') renderTsk();
   }
 
   /* ---------- הסברי נושאים ותתי נושאים ----------
@@ -1509,53 +1462,42 @@
           $('noRefOnly').classList.toggle('on', S.noRefOnly);
           $('openOnly').classList.remove('on');
           go('ind');
-        } else if (to === 'pot') {
-          S.pview = 'pot';
-          setTabs('potTabs', 'data-v', 'pot');
-          clearFilters(['pq', 'pTheme', 'pSub', 'pStatus', 'pSource']);
-          go('pot');
-        } else if (to === 'tsk') {
-          /* הערך נקבע אחרי go — רשימת הסטטוסים נבנית רק ברינדור הראשון של המסך */
-          clearFilters(['tq', 'tOwner']);
-          go('tsk');
-          $('tStatus').value = '__open';
-          renderTsk();
+        } else if (to === 'pot' || to === 'pull') {
+          openPot('pTheme', '', to === 'pull' ? POT_WAIT_PULL : '');
         }
         return;
       }
       var b = e.target.closest('.mg-bar');
       if (!b) return;
       var val = b.getAttribute('data-val');
-      if (b.getAttribute('data-kind') === 'pot') {
-        S.pview = 'pot';
-        setTabs('potTabs', 'data-v', 'pot');
-        clearFilters(['pq', 'pSub', 'pStatus', 'pSource']);
-        go('pot');
-        if (val === '__none') $('pTheme').insertAdjacentHTML('beforeend', '<option value="__none">ללא נושא</option>');
-        $('pTheme').value = val;
-        renderPot();
-      } else {
-        clearFilters(['tq']);
-        go('tsk');
-        $('tStatus').value = '__open';
-        if (val === '__none') $('tOwner').insertAdjacentHTML('beforeend', '<option value="__none">ללא גורם</option>');
-        $('tOwner').value = val;
-        renderTsk();
-      }
+      if (b.getAttribute('data-kind') === 'pot') openPot('pTheme', val);
+      else openPot('pStatus', val);
     });
+
+    /* פותח את רשימת המדדים הפוטנציאליים מסוננת לפי ערך אחד (נושא או סטטוס).
+       הערך נקבע אחרי go — הרשימות הנפתחות נבנות רק ברינדור של המסך. */
+    function openPot(sel, val, status) {
+      S.pview = 'pot';
+      setTabs('potTabs', 'data-v', 'pot');
+      clearFilters(['pq', 'pTheme', 'pSub', 'pStatus', 'pSource']);
+      go('pot');
+      if (val === '__none') $(sel).insertAdjacentHTML('beforeend', '<option value="__none">' +
+        (sel === 'pTheme' ? 'ללא נושא' : 'ללא סטטוס') + '</option>');
+      if (val) $(sel).value = val;
+      if (status) $('pStatus').value = status;
+      renderPot();
+    }
 
     wireInputs(['q', 'fTheme', 'fSub', 'fStatus', 'fSource', 'fMap'], renderInd);
     wireInputs(['cq', 'cStatus', 'cSource'], function () { renderCmt('ind'); });
     wireInputs(['pq', 'pTheme', 'pSub', 'pStatus', 'pSource'], renderPot);
     wireInputs(['pcq', 'pcStatus'], function () { renderCmt('pot'); });
-    wireInputs(['tq', 'tStatus', 'tOwner'], renderTsk);
 
     chip('openOnly', 'openOnly', renderInd);
     chip('noRefOnly', 'noRefOnly', renderInd);
     chip('popenOnly', 'popenOnly', renderPot);
-    chip('lateOnly', 'lateOnly', renderTsk);
 
-    ['indBody', 'potBody', 'tskBody'].forEach(function (id) {
+    ['indBody', 'potBody'].forEach(function (id) {
       $(id).addEventListener('click', function (e) {
         var tr = e.target.closest('tr[data-id]');
         if (tr) openDrawer(tr.getAttribute('data-kind'), tr.getAttribute('data-id'));
@@ -1564,7 +1506,6 @@
 
     $('newBtn').addEventListener('click', function () { openDrawer('ind', null); });
     $('newPotBtn').addEventListener('click', function () { openDrawer('pot', null); });
-    $('newTskBtn').addEventListener('click', function () { openDrawer('tsk', null); });
 
     $('reloadBtn').addEventListener('click', function () {
       run('bootstrap', null, 'רוענן').catch(function () {});

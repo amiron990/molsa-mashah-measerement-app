@@ -17,7 +17,7 @@
 
 var M = {
   IND: 'אינדיקטורים', CMT: 'הערות ודיון', CHG: 'יומן שינויים',
-  POT: 'מדדים פוטנציאליים', PCMT: 'הערות מדדים פוטנציאליים', TSK: 'משימות',
+  POT: 'מדדים פוטנציאליים', PCMT: 'הערות מדדים פוטנציאליים',
   DIV: 'חלוקות שמורות', EXP: 'הסברי נושאים'
 };
 
@@ -61,11 +61,6 @@ var POT_COLS = [
   'נוצר בתאריך', 'עודכן בתאריך', 'סיבת שינוי אחרונה'
 ];
 
-var TSK_COLS = [
-  'מזהה משימה', 'כותרת המשימה', 'פירוט המשימה', 'גורם לביצוע',
-  'תאריך פתיחה', 'תאריך לביצוע', 'סטטוס', 'הערות ביצוע', 'עודכן בתאריך'
-];
-
 /**
  * חלוקה שמורה של עץ קבוצות דומים (dashboard.html) — שורה לכל חלוקה, והשם הוא המפתח.
  *   עמודות        — המפתחות הטכניים של עמודות השלבים, לפי הסדר (JSON)
@@ -95,10 +90,8 @@ var EXP_CASCADE = [M.IND, M.POT];
  */
 var ENT = {
   pot: { sheet: M.POT, cols: POT_COLS, idCol: 'מזהה זמני', nameCol: 'שם מדד', prefix: 'POT',
-         dates: ['נוצר בתאריך', 'עודכן בתאריך'], defs: { 'סטטוס': 'בחינה ראשונית' },
-         deletable: true, key: 'potentials' },
-  tsk: { sheet: M.TSK, cols: TSK_COLS, idCol: 'מזהה משימה', nameCol: 'כותרת המשימה', prefix: 'TSK',
-         dates: ['תאריך פתיחה', 'תאריך לביצוע', 'עודכן בתאריך'], defs: { 'סטטוס': 'טרם החל' } }
+         dates: ['נוצר בתאריך', 'עודכן בתאריך'], defs: { 'סטטוס': 'ממתינים לבחינה עקרונית' },
+         deletable: true, key: 'potentials' }
 };
 
 /** לשונית ההערות וקידומת המזהה לכל תחום. לתחום pot יש לשונית משלו באותן עמודות. */
@@ -112,22 +105,23 @@ var LISTS = {
   'סטטוס': ['פעיל', 'בבחינה', 'בתהליך פיתוח', 'יורד'],
   'סוג הערה': ['ניסוח', 'הגדרה', 'מקור נתונים', 'רלוונטיות', 'דירוג מדד', 'שאלת סדנה', 'כללי', 'תגובה'],
   'סטטוס טיפול': ['פתוח', 'בבדיקה', 'טופל', 'נדחה'],
-  'סטטוס פוטנציאל': ['בחינה ראשונית', 'בבדיקה מול יחידת הדאטה', 'בתהליך שליפה',
-                     'בתהליך בדיקה של שליפות הנתונים', 'מחכה לאישור עסקי', 'אושר'],
-  'סטטוס משימה': ['טרם החל', 'בתהליך', 'בוצע']
+  /* הסטטוס של מדד פוטנציאלי הוא המשימה שלו — מה צריך לקרות עכשיו כדי שיתקדם.
+     הסדר הוא סדר ההתקדמות; «לא זמין» ו«נדחה» הם מצבי סיום בצד. */
+  'סטטוס פוטנציאל': ['ממתינים לבחינה עקרונית', 'אושרו עקרונית, ממתינים להגדרת שליפה',
+                     'בתהליך שליפה', 'בבדיקת נתוני השליפה', 'ממתינים לאישור עסקי',
+                     'אושר — מוכן לכניסה למפה', 'לא זמין', 'נדחה']
 };
 
 /* ---------- הקמה ---------- */
 
 /** הריצו פעם אחת מהעורך. יוצר את הלשוניות החסרות; אינו נוגע בקיימות. */
 function mSetup() {
-  var made = [M.IND, M.CMT, M.CHG, M.POT, M.PCMT, M.TSK, M.DIV, M.EXP];
+  var made = [M.IND, M.CMT, M.CHG, M.POT, M.PCMT, M.DIV, M.EXP];
   mSheet(M.IND, IND_COLS);
   mSheet(M.CMT, CMT_COLS);
   mSheet(M.CHG, CHG_COLS);
   mSheet(M.POT, POT_COLS);
   mSheet(M.PCMT, CMT_COLS);
-  mSheet(M.TSK, TSK_COLS);
   mDivSheet();
   mSheet(M.EXP, EXP_COLS);
   mRenameCols();
@@ -230,7 +224,9 @@ function mNextIds(prefix, sheetName, col, n) {
   var props = PropertiesService.getScriptProperties();
   var key = 'SEQ_' + prefix;
   var cur = parseInt(props.getProperty(key) || '0', 10);
-  if (!cur) cur = mSeedSeq(prefix, sheetName, col);
+  /* גם כשיש מונה — לא יורדים מתחת למזהה הגבוה שבלשונית: שורות שנכתבו
+     ישירות לגיליון (ייבוא) לא מקדמות את המונה */
+  cur = Math.max(cur, mSeedSeq(prefix, sheetName, col));
 
   var out = [];
   for (var i = 1; i <= n; i++) out.push(prefix + '-' + ('000' + (cur + i)).slice(-3));
@@ -352,7 +348,6 @@ function mBootstrap() {
     changes: chg.slice(Math.max(0, chg.length - 300)).reverse(),
     potentials: mRead(mSheet(M.POT, POT_COLS)),
     potComments: mRead(mSheet(M.PCMT, CMT_COLS)),
-    tasks: mRead(mSheet(M.TSK, TSK_COLS)),
     explanations: mRead(mSheet(M.EXP, EXP_COLS)),
     lists: LISTS,
     ingested: ing,
@@ -570,13 +565,13 @@ function mUpdateComment(id, patch, who, scope) {
   return mCmtReply(sc, sh);
 }
 
-/* ---------- מדדים פוטנציאליים ומשימות ---------- */
+/* ---------- מדדים פוטנציאליים ---------- */
 
 /**
- * שמירת שורה של מדד פוטנציאלי (kind=pot) או משימה (kind=tsk).
+ * שמירת שורה של מדד פוטנציאלי (kind=pot).
  * אותה שיטה כמו mSaveIndicator: שורה חדשה מקבלת מזהה ונרשמת ביומן כ«הוספה»,
  * ובשורה קיימת נכתב ביומן כל שדה שהשתנה, עם הערך הקודם, החדש והסיבה.
- * היומן משותף לכל הישויות — «מזהה מדד» בו מחזיק גם POT-… ו-TSK-….
+ * היומן משותף לכל הישויות — «מזהה מדד» בו מחזיק גם POT-….
  */
 function mSaveRow(kind, data, reason, who) {
   var def = ENT[kind];
@@ -594,7 +589,6 @@ function mSaveRow(kind, data, reason, who) {
     data[def.idCol] = id;
     for (h in def.defs) if (!String(blank(data[h])).trim()) data[h] = def.defs[h];
     if (kind === 'pot') data['נוצר בתאריך'] = mToday();
-    if (kind === 'tsk' && !String(blank(data['תאריך פתיחה'])).trim()) data['תאריך פתיחה'] = mToday();
     data['עודכן בתאריך'] = mToday();
     if (m['סיבת שינוי אחרונה'] !== undefined) data['סיבת שינוי אחרונה'] = blank(reason);
 
@@ -1192,7 +1186,6 @@ function mDiag() {
   Logger.log('הערות: ' + mRead(mSheet(M.CMT, CMT_COLS)).length);
   Logger.log('שורות יומן: ' + mRead(mSheet(M.CHG, CHG_COLS)).length);
   Logger.log('מדדים פוטנציאליים: ' + mRead(mSheet(M.POT, POT_COLS)).length);
-  Logger.log('משימות: ' + mRead(mSheet(M.TSK, TSK_COLS)).length);
   Logger.log('חלוקות שמורות: ' + mDivRows().length);
   Logger.log('הסברי נושאים: ' + mExpRows().length);
   Logger.log('סיסמת ניהול מוגדרת: ' +
