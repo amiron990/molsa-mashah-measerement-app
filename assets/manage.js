@@ -88,7 +88,7 @@
 
   /* ברירות המחדל של הרשימות, אם השרת עוד לא פורסם מחדש ואינו מחזיר אותן */
   var DEF_LISTS = {
-    'סטטוס': ['פעיל', 'בבחינה', 'בתהליך פיתוח', 'יורד'],
+    'סטטוס': ['פעיל', 'חדש', 'ירד', 'בתהליך תיקון', 'תוקן'],
     'סטטוס טיפול': ['פתוח', 'בבדיקה', 'טופל', 'נדחה'],
     'סטטוס פוטנציאל': ['ממתינים לבחינה עקרונית', 'אושרו עקרונית, ממתינים להגדרת שליפה',
                        'בתהליך שליפה', 'בבדיקת נתוני השליפה', 'ממתינים לאישור עסקי',
@@ -112,7 +112,7 @@
     ind: {
       fields: IND_FIELDS, idCol: 'מזהה', nameCol: 'שם המדד', rows: function () { return S.ind; },
       /* מדד חדש נפתח כמוצג במפה — אחרת הוא נשמר ומיד נעלם מאחורי מסנן ברירת המחדל */
-      defs: { 'במפה': '1', 'סטטוס': 'בתהליך פיתוח' },
+      defs: { 'במפה': '1', 'סטטוס': 'חדש' },
       thread: 'ind', reason: true, noun: 'מדד', fresh: 'מדד חדש', add: 'הוספת מדד'
     },
     pot: {
@@ -123,10 +123,66 @@
     }
   };
 
-  var TBL_COLS = ['מזהה', 'שם המדד', 'נושא', 'תת נושא', 'מקור המידע', 'תדירות', 'סטטוס', 'במפה'];
+  /* עמודות טבלת המדדים. def = מוצגת כברירת מחדל; הבחירה של המשתמש נשמרת בדפדפן.
+     הסדר כאן הוא סדר העמודות בטבלה, בכל בחירה. */
+  function mutCell(k) { return function (r) { return '<td class="mut">' + esc(r[k]) + '</td>'; }; }
+  var IND_COLS = [
+    { k: 'מזהה', cell: function (r) { return '<td class="id">' + esc(r['מזהה']) + '</td>'; } },
+    { k: 'שם המדד', def: 1, cell: function (r) {
+        return '<td class="nm">' + esc(r['שם המדד']) +
+          (r['שם מקוצר'] && r['שם מקוצר'] !== r['שם המדד']
+            ? '<span class="sb">' + esc(r['שם מקוצר']) + '</span>' : '') + '</td>';
+      } },
+    { k: 'נושא', cell: mutCell('נושא') },
+    { k: 'תת נושא', cell: mutCell('תת נושא') },
+    { k: 'הסבר על המדד', cell: function (r) { return '<td class="mut long">' + esc(r['הסבר על המדד']) + '</td>'; } },
+    { k: 'אופן חישוב', cell: function (r) { return '<td class="mut long">' + esc(r['אופן חישוב']) + '</td>'; } },
+    { k: 'מונה', cell: mutCell('מונה') },
+    { k: 'מכנה', cell: mutCell('מכנה') },
+    { k: 'ישות מדידה', cell: mutCell('ישות מדידה') },
+    { k: 'יחידת מידה', cell: mutCell('יחידת מידה') },
+    { k: 'מקור המידע', def: 1, cell: mutCell('מקור המידע') },
+    { k: 'תדירות', cell: mutCell('תדירות') },
+    { k: 'כיוון רצוי', cell: function (r) {
+        var v = String(r['כיוון רצוי']).trim();
+        return '<td class="mut">' + (v === '1' ? 'גבוה = טוב' : v === '0' ? 'נמוך = טוב' : '') + '</td>';
+      } },
+    { k: 'סטטוס', def: 1, cell: function (r) { return '<td>' + stPill(r['סטטוס']) + '</td>'; } },
+    { k: 'אחראי', cell: mutCell('אחראי') },
+    { k: 'במפה', cell: function (r) {
+        return '<td><span class="mp' + (inMap(r) === '1' ? ' on' : '') + '">' + inMap(r) + '</span></td>';
+      } },
+    { k: 'גרסה', cell: mutCell('גרסה') },
+    { k: 'מזהה פוטנציאלי', cell: mutCell('מזהה פוטנציאלי') },
+    { k: 'ציון ממוצע', cell: function (r) { return scoreCell(r['מזהה']); } },
+    { k: 'הערות פתוחות', def: 1, cell: function (r) {
+        var n = openCount(r['מזהה']);
+        return '<td><span class="oc' + (n ? '' : ' zero') + '">' + (n || '—') + '</span></td>';
+      } },
+    { k: 'סיבת שינוי אחרונה', cell: mutCell('סיבת שינוי אחרונה') },
+    { k: 'עודכן בתאריך', lab: 'עודכן', cell: mutCell('עודכן בתאריך') }
+  ];
+  var COLS_KEY = 'mg.indCols';
+
+  function shownCols() {
+    var saved = null;
+    try { saved = JSON.parse(w.localStorage.getItem(COLS_KEY) || 'null'); } catch (e) {}
+    var on = IND_COLS.filter(function (c) { return saved ? saved.indexOf(c.k) >= 0 : c.def; });
+    return on.length ? on : IND_COLS.filter(function (c) { return c.def; });
+  }
+  function saveCols(keys) {
+    try {
+      if (keys) w.localStorage.setItem(COLS_KEY, JSON.stringify(keys));
+      else w.localStorage.removeItem(COLS_KEY);
+    } catch (e) {}
+  }
+
+  /* «יורד» — הנוסח הישן של «ירד»; נשאר כאן כדי ששורות ישנות יוצגו נכון */
+  var ST_DOWN = { 'ירד': 1, 'יורד': 1 };
 
   var ST_CLASS = {
-    'פעיל': 'st-active', 'בבחינה': 'st-check', 'בתהליך פיתוח': 'st-new', 'יורד': 'st-down',
+    'פעיל': 'st-active', 'חדש': 'st-new', 'ירד': 'st-down', 'בתהליך תיקון': 'st-check', 'תוקן': 'st-reword',
+    'בבחינה': 'st-check', 'בתהליך פיתוח': 'st-new', 'יורד': 'st-down',
     'בחינה ראשונית': 'st-reword', 'בבדיקה מול יחידת הדאטה': 'st-new', 'בתהליך שליפה': 'st-new',
     'בתהליך בדיקה של שליפות הנתונים': 'st-new', 'מחכה לאישור עסקי': 'st-check', 'אושר': 'st-active',
     'ממתינים לבחינה עקרונית': 'st-reword', 'אושרו עקרונית, ממתינים להגדרת שליפה': 'st-check',
@@ -444,7 +500,7 @@
   /** ערך «במפה» מנורמל: ריק נחשב «לא במפה» */
   function inMap(r) { return String(r['במפה']).trim() === '1' ? '1' : '0'; }
 
-  function live(r) { return String(r['סטטוס']).trim() !== 'יורד'; }
+  function live(r) { return !ST_DOWN[String(r['סטטוס']).trim()]; }
 
   /** מדד שאיש לא התייחס אליו: אין לו דירוג ואין עליו אף הערה */
   function noRef(r) {
@@ -549,9 +605,9 @@
   }
 
   function renderInd() {
+    var cols = shownCols();
     $('indHead').innerHTML = '<tr>' +
-      TBL_COLS.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
-      '<th>ציון ממוצע</th><th>הערות פתוחות</th><th>עודכן</th></tr>';
+      cols.map(function (c) { return '<th>' + esc(c.lab || c.k) + '</th>'; }).join('') + '</tr>';
 
     var rows = S.ind.filter(matches).sort(function (a, b) {
       return String(a['נושא']).localeCompare(String(b['נושא']), 'he') ||
@@ -559,30 +615,48 @@
              String(a['שם המדד']).localeCompare(String(b['שם המדד']), 'he');
     });
 
-    var span = TBL_COLS.length + 3;
+    var span = cols.length;
     if (!rows.length) {
       $('indBody').innerHTML = '<tr><td colspan="' + span + '" class="empty">אין מדדים תואמים</td></tr>';
       return;
     }
 
     $('indBody').innerHTML = rows.map(function (r) {
-      var n = openCount(r['מזהה']);
       return '<tr data-kind="ind" data-id="' + esc(r['מזהה']) + '">' +
-        '<td class="id">' + esc(r['מזהה']) + '</td>' +
-        '<td class="nm">' + esc(r['שם המדד']) +
-          (r['שם מקוצר'] && r['שם מקוצר'] !== r['שם המדד']
-            ? '<span class="sb">' + esc(r['שם מקוצר']) + '</span>' : '') + '</td>' +
-        '<td class="mut">' + esc(r['נושא']) + '</td>' +
-        '<td class="mut">' + esc(r['תת נושא']) + '</td>' +
-        '<td class="mut">' + esc(r['מקור המידע']) + '</td>' +
-        '<td class="mut">' + esc(r['תדירות']) + '</td>' +
-        '<td>' + stPill(r['סטטוס']) + '</td>' +
-        '<td><span class="mp' + (inMap(r) === '1' ? ' on' : '') + '">' + inMap(r) + '</span></td>' +
-        scoreCell(r['מזהה']) +
-        '<td><span class="oc' + (n ? '' : ' zero') + '">' + (n || '—') + '</span></td>' +
-        '<td class="mut">' + esc(r['עודכן בתאריך']) + '</td>' +
-        '</tr>';
+        cols.map(function (c) { return c.cell(r); }).join('') + '</tr>';
     }).join('');
+  }
+
+  /* בוחר העמודות: תיבות סימון לכל עמודה אפשרית, ו«ברירת מחדל» שמחזירה את הבחירה המקורית */
+  function renderColPick() {
+    var on = {};
+    shownCols().forEach(function (c) { on[c.k] = 1; });
+    $('colPickList').innerHTML = IND_COLS.map(function (c) {
+      return '<label><input type="checkbox" value="' + esc(c.k) + '"' + (on[c.k] ? ' checked' : '') + '> ' +
+        esc(c.k) + (c.def ? ' <i>ברירת מחדל</i>' : '') + '</label>';
+    }).join('');
+  }
+
+  function wireColPick() {
+    var box = $('colPick');
+    $('colBtn').addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (box.hidden) renderColPick();
+      box.hidden = !box.hidden;
+      $('colBtn').classList.toggle('on', !box.hidden);
+    });
+    box.addEventListener('click', function (e) { e.stopPropagation(); });
+    d.addEventListener('click', function () {
+      if (!box.hidden) { box.hidden = true; $('colBtn').classList.remove('on'); }
+    });
+    $('colPickList').addEventListener('change', function () {
+      var keys = [].slice.call($('colPickList').querySelectorAll('input:checked'))
+        .map(function (i) { return i.value; });
+      if (!keys.length) { toast('צריך להשאיר לפחות עמודה אחת', true); renderColPick(); return; }
+      saveCols(keys);
+      renderInd();
+    });
+    $('colReset').addEventListener('click', function () { saveCols(null); renderColPick(); renderInd(); });
   }
 
   function renderSeed() {
@@ -880,7 +954,7 @@
   function retire(r) {
     var reason = $('f_reason').value.trim();
     if (!reason) return toast('מלאו את סיבת ההורדה — היא נרשמת ביומן', true);
-    if (!w.confirm('להוריד את «' + r['שם המדד'] + '»?\nהשורה נשמרת בגיליון והסטטוס משתנה ל«יורד».')) return;
+    if (!w.confirm('להוריד את «' + r['שם המדד'] + '»?\nהשורה נשמרת בגיליון והסטטוס משתנה ל«ירד».')) return;
     run('retireIndicator', { id: r['מזהה'], reason: reason }, 'המדד ירד').then(closeDrawer).catch(function () {});
   }
 
@@ -1518,6 +1592,7 @@
     }
 
     wireInputs(['q', 'fTheme', 'fSub', 'fStatus', 'fSource', 'fMap'], renderInd);
+    wireColPick();
     wireInputs(['cq', 'cStatus', 'cSource'], function () { renderCmt('ind'); });
     wireInputs(['pq', 'pTheme', 'pSub', 'pStatus', 'pSource'], renderPot);
     wireInputs(['pcq', 'pcStatus'], function () { renderCmt('pot'); });

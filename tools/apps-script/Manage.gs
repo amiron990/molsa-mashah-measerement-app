@@ -121,7 +121,7 @@ var CMT_SCOPES = {
 
 /** ערכים לרשימות הנפתחות במסך הניהול */
 var LISTS = {
-  'סטטוס': ['פעיל', 'בבחינה', 'בתהליך פיתוח', 'יורד'],
+  'סטטוס': ['פעיל', 'חדש', 'ירד', 'בתהליך תיקון', 'תוקן'],
   'סוג הערה': ['ניסוח', 'הגדרה', 'מקור נתונים', 'רלוונטיות', 'דירוג מדד', 'שאלת סדנה', 'כללי', 'תגובה'],
   'סטטוס טיפול': ['פתוח', 'בבדיקה', 'טופל', 'נדחה'],
   /* הסטטוס של מדד פוטנציאלי הוא המשימה שלו — מה צריך לקרות עכשיו כדי שיתקדם.
@@ -440,7 +440,7 @@ function mSaveIndicator(data, reason, who) {
   if (!at) {
     if (!id) id = String(mNextIndId(sh));
     data['מזהה'] = id;
-    if (!data['סטטוס']) data['סטטוס'] = 'בתהליך פיתוח';
+    if (!data['סטטוס']) data['סטטוס'] = 'חדש';
     data['גרסה'] = '1.0';
     data['עודכן בתאריך'] = mToday();
     data['סיבת שינוי אחרונה'] = blank(reason);
@@ -481,18 +481,21 @@ function mSaveIndicator(data, reason, who) {
 }
 
 /** הורדת מדד = מחיקה רכה. השורה וההיסטוריה נשארות, הסטטוס משתנה. */
+/** מדד שירד. «יורד» — הנוסח הישן של «ירד», ששורות ישנות עוד עשויות לשאת */
+function mIsDown(v) { var s = String(v == null ? '' : v).trim(); return s === 'ירד' || s === 'יורד'; }
+
 function mRetire(id, reason, who) {
   var sh = mSheet(M.IND, IND_COLS);
   var at = mFindRow(sh, id);
   if (!at) return { ok: false, error: 'לא נמצא מדד ' + id };
   var m = mMap(sh);
   var was = mCell(sh.getRange(at, m['סטטוס'] + 1).getValue());
-  if (was === 'יורד') return { ok: true, indicator: mOne(sh, at), unchanged: true };
+  if (mIsDown(was)) return { ok: true, indicator: mOne(sh, at), unchanged: true };
 
-  sh.getRange(at, m['סטטוס'] + 1).setValue('יורד');
+  sh.getRange(at, m['סטטוס'] + 1).setValue('ירד');
   sh.getRange(at, m['עודכן בתאריך'] + 1).setNumberFormat('@').setValue(mToday());
   sh.getRange(at, m['סיבת שינוי אחרונה'] + 1).setValue(blank(reason));
-  mLog(who, id, 'הורדה', 'סטטוס', was, 'יורד', reason || 'הורדת מדד');
+  mLog(who, id, 'הורדה', 'סטטוס', was, 'ירד', reason || 'הורדת מדד');
   return { ok: true, indicator: mOne(sh, at) };
 }
 
@@ -968,7 +971,7 @@ function mScan(sheetName, keyCols, textCol, kind, idCol, titleCol) {
 /**
  * רשימת המדדים למסך תפיסת המדידה, באותה צורה כמו INDICATORS שב-data.js.
  *
- * מדד בסטטוס «יורד» אינו מוחזר — הורדה במסך הניהול היא מחיקה רכה, והמסך
+ * מדד בסטטוס «ירד» (או «יורד», הנוסח הישן) אינו מוחזר — הורדה במסך הניהול היא מחיקה רכה, והמסך
  * הציבורי הוא בדיוק המקום שבו היא אמורה להתבטא.
  *
  * שדה מספרי ריק מקבל ברירת מחדל ולא אפס: «מדד ראשי» ריק נחשב 1, אחרת מדד
@@ -981,7 +984,7 @@ function mPublicIndicators() {
   var out = [];
 
   for (var i = 0; i < rows.length; i++) {
-    if (String(rows[i]['סטטוס']).trim() === 'יורד') continue;
+    if (mIsDown(rows[i]['סטטוס'])) continue;
     var o = {};
     for (var f in IND_FIELDS) {
       var v = rows[i][IND_FIELDS[f]];

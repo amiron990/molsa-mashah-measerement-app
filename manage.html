@@ -40,6 +40,21 @@
   .mg-tbl td.nm .sb{display:block;font-size:11.5px;color:var(--n3);font-weight:400;margin-top:2px}
   .mg-tbl td.id{font-family:var(--mono);color:var(--n3);font-size:12px}
   .mg-tbl td.mut{color:var(--n3);font-size:12.5px}
+  .mg-tbl td.long{min-width:240px;max-width:380px;line-height:1.55}
+
+  /* ===== בוחר העמודות ===== */
+  .colpick-wrap{position:relative}
+  .colpick{
+    position:absolute;top:calc(100% + 6px);inset-inline-end:0;z-index:40;width:250px;
+    background:#fff;border:1px solid var(--line-strong);border-radius:11px;
+    box-shadow:0 10px 30px rgba(10,14,39,.16);padding:10px 12px;
+  }
+  .colpick .cp-h{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;
+    font-weight:700;color:var(--n5);padding-bottom:7px;margin-bottom:5px;border-bottom:1px solid var(--n2)}
+  .colpick .cp-h button{border:0;background:none;color:var(--blue);font-family:var(--font);font-size:11.5px;cursor:pointer;padding:0}
+  .colpick .cp-l{max-height:340px;overflow:auto}
+  .colpick label{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--n4);padding:4px 0;cursor:pointer}
+  .colpick label i{font-style:normal;font-size:10.5px;color:var(--n3);margin-inline-start:auto}
 
   .st{font-size:11px;padding:2px 9px;border-radius:999px;white-space:nowrap;font-weight:500}
   .st-active{background:rgba(68,212,142,.18);color:var(--good-ink)}
@@ -377,6 +392,14 @@
       <div class="chips" style="margin-inline-start:auto">
         <button class="chip" id="noRefOnly" type="button" title="בלי דירוג ובלי הערה">רק ללא התייחסות</button>
         <button class="chip" id="openOnly" type="button">רק עם הערות פתוחות</button>
+        <!-- בוחר העמודות: הבחירה נשמרת בדפדפן -->
+        <div class="colpick-wrap">
+          <button class="chip" id="colBtn" type="button" aria-haspopup="true">עמודות ▾</button>
+          <div class="colpick" id="colPick" hidden>
+            <div class="cp-h">אילו עמודות להציג<button type="button" id="colReset">ברירת מחדל</button></div>
+            <div class="cp-l" id="colPickList"></div>
+          </div>
+        </div>
         <button class="btn-primary" id="newBtn" type="button">+ מדד חדש</button>
       </div>
     </div>
@@ -503,6 +526,6 @@
 <script src="assets/data.js?v=20261214-2"></script>
 <script src="assets/themes_info.js?v=20261214-7"></script>
 <script src="assets/collect.js?v=20261116-1"></script>
-<script src="assets/manage.js?v=20261214-9"></script>
+<script src="assets/manage.js?v=20261217-1"></script>
 </body>
 </html>
