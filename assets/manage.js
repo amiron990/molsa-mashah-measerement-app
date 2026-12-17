@@ -89,7 +89,7 @@
   /* ברירות המחדל של הרשימות, אם השרת עוד לא פורסם מחדש ואינו מחזיר אותן */
   var DEF_LISTS = {
     'סטטוס': ['פעיל', 'חדש', 'ירד', 'בתהליך תיקון', 'תוקן'],
-    'סטטוס טיפול': ['פתוח', 'בבדיקה', 'טופל', 'נדחה'],
+    'סטטוס טיפול': ['פתוח', 'בבדיקה', 'טופל', 'נדחה', 'סגור'],
     'סטטוס פוטנציאל': ['ממתינים לבחינה עקרונית', 'אושרו עקרונית, ממתינים להגדרת שליפה',
                        'בתהליך שליפה', 'בבדיקת נתוני השליפה', 'ממתינים לאישור עסקי',
                        'פעיל — עובר למדדים', 'לא זמין', 'נדחה']
@@ -189,7 +189,7 @@
     'בבדיקת נתוני השליפה': 'st-new', 'ממתינים לאישור עסקי': 'st-check',
     'פעיל — עובר למדדים': 'st-active', 'לא זמין': 'st-down', 'נדחה': 'st-down'
   };
-  var CMT_CLASS = { 'פתוח': 'open', 'בבדיקה': 'check', 'טופל': 'done', 'נדחה': 'rej' };
+  var CMT_CLASS = { 'פתוח': 'open', 'בבדיקה': 'check', 'טופל': 'done', 'נדחה': 'rej', 'סגור': 'rej' };
 
   var SCREENS = {
     home: { title: 'ניהול — מסך ראשי', tag: 'תמונת מצב של המדדים ושל המדדים הפוטנציאליים — והמשימה שכל אחד מהם ממתין לה.' },
@@ -992,7 +992,7 @@
       '<span>' + esc(c['תאריך']) + '</span>' +
       '<span class="src">' + esc(c['מקור'] || 'ידני') + '</span>' +
       (c['סוג הערה'] ? '<span>' + esc(c['סוג הערה']) + '</span>' : '') +
-      (st ? '<span class="st ' + (st === 'טופל' ? 'st-active' : st === 'נדחה' ? 'st-down' :
+      (st ? '<span class="st ' + (st === 'טופל' ? 'st-active' : st === 'נדחה' ? 'st-down' : st === 'סגור' ? 'st-reword' :
             st === 'בבדיקה' ? 'st-new' : 'st-check') + '">' + esc(st) + '</span>' : '') +
       '</div><div class="tx">' + esc(c['תוכן ההערה']) + '</div>';
 
@@ -1207,7 +1207,7 @@
     $('screenTabs').querySelectorAll('button').forEach(function (b) {
       b.classList.toggle('on', b.getAttribute('data-s') === S.screen);
     });
-    $('ingestBtn').hidden = $('exportBtn').hidden = S.screen !== 'ind';
+    $('exportBtn').hidden = S.screen !== 'ind';
 
     $('cInd').textContent = S.ind.length || '';
     $('cCmt').textContent = S.cmt.length || '';
@@ -1608,12 +1608,6 @@
       run('bootstrap', null, 'רוענן').catch(function () {});
     });
     $('exportBtn').addEventListener('click', exportInd);
-    $('ingestBtn').addEventListener('click', function () {
-      run('ingest', null).then(function (r) {
-        var g = r.ingested || {};
-        toast('נוספו ' + (g.added || 0) + ' הערות, עודכנו ' + (g.updated || 0));
-      }).catch(function () {});
-    });
 
     d.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && S.sel !== null) closeDrawer();
