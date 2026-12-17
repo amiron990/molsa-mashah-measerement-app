@@ -260,8 +260,9 @@
   .mg-kpis{grid-template-columns:repeat(4,1fr);margin-bottom:22px}
   @media (max-width:900px){.mg-kpis{grid-template-columns:repeat(2,1fr)}}
   .mg-kpi{border:0;font:inherit;text-align:start;cursor:pointer;width:100%;transition:background .12s}
-  .mg-kpi:hover{background:#F4FAFD}
-  .mg-kpi:hover .l{color:var(--blue)}
+  div.mg-kpi{cursor:default}
+  button.mg-kpi:hover{background:#F4FAFD}
+  button.mg-kpi:hover .l{color:var(--blue)}
   .mg-kpi:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
   .late{color:var(--bad-ink);font-weight:700}
 
@@ -390,8 +391,6 @@
         <option value="">במפה ומחוצה לה</option>
       </select>
       <div class="chips" style="margin-inline-start:auto">
-        <button class="chip" id="noRefOnly" type="button" title="בלי דירוג ובלי הערה">רק ללא התייחסות</button>
-        <button class="chip" id="openOnly" type="button">רק עם הערות פתוחות</button>
         <!-- בוחר העמודות: הבחירה נשמרת בדפדפן -->
         <div class="colpick-wrap">
           <button class="chip" id="colBtn" type="button" aria-haspopup="true">עמודות ▾</button>
@@ -526,6 +525,6 @@
 <script src="assets/data.js?v=20261214-2"></script>
 <script src="assets/themes_info.js?v=20261214-7"></script>
 <script src="assets/collect.js?v=20261116-1"></script>
-<script src="assets/manage.js?v=20261217-1"></script>
+<script src="assets/manage.js?v=20261217-2"></script>
 </body>
 </html>

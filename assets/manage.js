@@ -34,7 +34,7 @@
     expFocus: false, /* להעביר את המיקוד לתיבה שנפתחה זה עתה */
     screen: 'home', view: 'ind', pview: 'pot',
     sel: null,       /* { kind, id } של הפריט הפתוח בחלונית; id ריק = חדש */
-    openOnly: false, noRefOnly: false, popenOnly: false,
+    popenOnly: false,
     reply: null      /* מזהה ההערה שתיבת התגובה פתוחה עליה */
   };
 
@@ -113,7 +113,7 @@
       fields: IND_FIELDS, idCol: 'מזהה', nameCol: 'שם המדד', rows: function () { return S.ind; },
       /* מדד חדש נפתח כמוצג במפה — אחרת הוא נשמר ומיד נעלם מאחורי מסנן ברירת המחדל */
       defs: { 'במפה': '1', 'סטטוס': 'חדש' },
-      thread: 'ind', reason: true, noun: 'מדד', fresh: 'מדד חדש', add: 'הוספת מדד'
+      thread: 'ind', reason: false, noun: 'מדד', fresh: 'מדד חדש', add: 'הוספת מדד'
     },
     pot: {
       fields: POT_FIELDS, idCol: 'מזהה זמני', nameCol: 'שם מדד', rows: function () { return S.pot; },
@@ -511,10 +511,12 @@
 
   /* ---------- מסך ראשי ---------- */
 
+  /* בלי go — מדד-על לקריאה בלבד, שאין מאחוריו מסך מסונן */
   function kpi(v, label, sub, go) {
-    return '<button type="button" class="kpi mg-kpi" data-go="' + esc(go) + '">' +
+    var tag = go ? 'button' : 'div';
+    return '<' + tag + (go ? ' type="button" data-go="' + esc(go) + '"' : '') + ' class="kpi mg-kpi">' +
       '<div class="v">' + v + '</div><div class="l">' + esc(label) + '</div>' +
-      '<div class="s">' + sub + '</div></button>';
+      '<div class="s">' + sub + '</div></' + tag + '>';
   }
 
   /**
@@ -545,7 +547,7 @@
 
     $('homeKpis').innerHTML =
       kpi(liveInd.length, 'מדדים במערכת', onMap.length + ' מוצגים במפה', 'ind') +
-      kpi(noRefN, 'מדדים ללא התייחסות', 'מתוך ' + onMap.length + ' שבמפה — בלי דירוג ובלי הערה', 'noref') +
+      kpi(noRefN, 'מדדים ללא התייחסות', 'מתוך ' + onMap.length + ' שבמפה — בלי דירוג ובלי הערה') +
       kpi(S.pot.length, 'מדדים פוטנציאליים', open.length + ' עם משימה פתוחה', 'pot') +
       kpi(waitPull, 'ממתינים להגדרת שליפה', 'אושרו עקרונית — המשימה הבאה היא הגדרת השליפה', 'pull');
 
@@ -598,8 +600,6 @@
       var v = $(pairs[i][0]).value;
       if (v && String(r[pairs[i][1]] || '') !== v) return false;
     }
-    if (S.openOnly && !openCount(r['מזהה'])) return false;
-    if (S.noRefOnly && (!live(r) || !noRef(r))) return false;
     if (q && hay(r, ['מזהה', 'שם המדד', 'שם מקוצר', 'נושא', 'תת נושא']).indexOf(q) < 0) return false;
     return true;
   }
@@ -953,7 +953,6 @@
 
   function retire(r) {
     var reason = $('f_reason').value.trim();
-    if (!reason) return toast('מלאו את סיבת ההורדה — היא נרשמת ביומן', true);
     if (!w.confirm('להוריד את «' + r['שם המדד'] + '»?\nהשורה נשמרת בגיליון והסטטוס משתנה ל«ירד».')) return;
     run('retireIndicator', { id: r['מזהה'], reason: reason }, 'המדד ירד').then(closeDrawer).catch(function () {});
   }
@@ -1555,15 +1554,11 @@
       var k = e.target.closest('[data-go]');
       if (k) {
         var to = k.getAttribute('data-go');
-        if (to === 'ind' || to === 'noref') {
+        if (to === 'ind') {
           S.view = 'ind';
           setTabs('viewTabs', 'data-v', 'ind');
           clearFilters(['q', 'fTheme', 'fSub', 'fStatus', 'fSource']);
-          $('fMap').value = to === 'noref' ? '1' : '';
-          S.noRefOnly = to === 'noref';
-          S.openOnly = false;
-          $('noRefOnly').classList.toggle('on', S.noRefOnly);
-          $('openOnly').classList.remove('on');
+          $('fMap').value = '';
           go('ind');
         } else if (to === 'pot' || to === 'pull') {
           openPot('pTheme', '', to === 'pull' ? POT_WAIT_PULL : '');
@@ -1597,8 +1592,6 @@
     wireInputs(['pq', 'pTheme', 'pSub', 'pStatus', 'pSource'], renderPot);
     wireInputs(['pcq', 'pcStatus'], function () { renderCmt('pot'); });
 
-    chip('openOnly', 'openOnly', renderInd);
-    chip('noRefOnly', 'noRefOnly', renderInd);
     chip('popenOnly', 'popenOnly', renderPot);
 
     ['indBody', 'potBody'].forEach(function (id) {
