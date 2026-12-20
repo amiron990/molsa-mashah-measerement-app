@@ -68,13 +68,17 @@ THEME_ORDER = [
     u"תשתיות עבודה",
     u"תפקוד מקצועי של העובדים",
     u"תפקוד מקצועי של המחלקה",
-    u"שירות לתושב",
+    u"תפעול השירות",
     u"אקלים ארגוני ותרבות ארגונית",
 ]
+
+# שם נושא ישן במקור -> השם המוצג באפליקציה
+THEME_RENAME = {u"שירות לתושב": u"תפעול השירות"}
 
 subs_by_theme = collections.OrderedDict()
 for r in tax_rows:
     t = r[u'נושא'].strip()
+    t = THEME_RENAME.get(t, t)
     s = r[u'תת נושא'].strip()
     subs_by_theme.setdefault(t, [])
     if s not in subs_by_theme[t]:
@@ -103,7 +107,7 @@ for r in ix_rows:
         "id": int(r['IX_ID']),
         "name": name,
         "short": clean(r['IX_NameShort']) or name,
-        "theme": clean(r['IX_MainSubject']),
+        "theme": THEME_RENAME.get(clean(r['IX_MainSubject']), clean(r['IX_MainSubject'])),
         "sub": clean(r['IX_Str_Step']),
         "desc": clean(r['IX_Description']).strip('"'),
         "nom": clean(r['IX_Description_Nominator']) or clean(r['IX_Nominator']),
