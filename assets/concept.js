@@ -396,7 +396,7 @@
      שורה לכל נושא עם ההסבר שלו, ותתי הנושאים משמאלו, כל אחד עם ההסבר לצדו. */
   function renderMethod() {
     var box = $('#mTree');
-    box.innerHTML = '<div class="root"><div class="rt">איכות עבודת המחלקה לשירותים חברתיים' +
+    box.innerHTML = '<div class="root"><div class="rt">תפקוד המחלקה לשירותים חברתיים' +
       '<span class="rs">תפיסת המדידה</span></div></div>';
     var cols = el('div', 'cols');
     THEMES.forEach(function (t) {
