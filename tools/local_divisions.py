@@ -1,5 +1,5 @@
 """
-מצפן רשויות מקומיות — בדיקה מקומית של החלוקות השמורות, בלי הגיליון ובלי סיסמת הניהול.
+מפת המדדים להערכת תפקוד המחלקה לשירותים חברתיים — בדיקה מקומית של החלוקות השמורות, בלי הגיליון ובלי סיסמת הניהול.
 
 Serves the site at http://127.0.0.1:8771 and answers the saved-division calls of
 dashboard.html itself, from a JSON file, the way tools/apps-script/Manage.gs answers them from

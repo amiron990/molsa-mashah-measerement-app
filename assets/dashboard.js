@@ -1,5 +1,5 @@
 /* ============================================================
-   מצפן רשויות מקומיות — עץ קבוצות דומים (dashboard.html)
+   מפת המדדים להערכת תפקוד המחלקה לשירותים חברתיים — עץ קבוצות דומים (dashboard.html)
 
    הנתונים ב-assets/dashboard_data.js והחלוקה המומלצת ב-assets/dashboard_split.js.
    שניהם נבנים בריפו mashah-similarity-groups-dashboard (dashboard/build_data.py)

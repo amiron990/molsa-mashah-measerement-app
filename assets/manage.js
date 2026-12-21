@@ -1,5 +1,5 @@
 /* ============================================================
-   מצפן רשויות מקומיות — ממשק הניהול
+   מפת המדדים להערכת תפקוד המחלקה לשירותים חברתיים — ממשק הניהול
 
    ארבעה מסכים בדף אחד, מאחורי כניסה אחת:
      ראשי          — מדדי-על ושני גרפים
@@ -1204,7 +1204,7 @@
     var sc = SCREENS[S.screen];
     $('pgTitle').textContent = sc.title;
     $('pgTag').textContent = sc.tag;
-    d.title = 'מצפן רשויות מקומיות — ' + sc.title;
+    d.title = 'מפת המדדים להערכת תפקוד המחלקה לשירותים חברתיים — ' + sc.title;
     $('screenTabs').querySelectorAll('button').forEach(function (b) {
       b.classList.toggle('on', b.getAttribute('data-s') === S.screen);
     });

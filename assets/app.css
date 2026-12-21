@@ -1,5 +1,5 @@
 /* ============================================================
-   מצפן רשויות מקומיות — מערכת עיצוב
+   מפת המדדים להערכת תפקוד המחלקה לשירותים חברתיים — מערכת עיצוב
    מבוסס על "עקרונות עיצוביים ופלטת צבעים" (Know Your Data)
    עיקרון מוביל: מעט מסגרות. הפרדה בקווים ובמרווח, לא בקופסאות.
    ============================================================ */
@@ -161,7 +161,7 @@ a:hover{text-decoration:underline}
 /* שורת כותרת עם פקד בקצה — הפקד מיושר לבסיס הכותרת */
 .card-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .card-head > h2{flex:1 1 auto;min-width:0}
-.card-head > .toggle{flex:0 0 auto}
+.card-head > .toggle{flex:0 0 auto;height:34px;align-self:center}
 .card > .lead{font-size:13.5px;color:var(--n3);margin:8px 0 4px;max-width:80ch;line-height:1.65}
 
 /* מקטע רשימת המדדים — ללא מסגרת */
