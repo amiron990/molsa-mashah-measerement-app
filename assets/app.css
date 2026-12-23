@@ -406,6 +406,42 @@ a:hover{text-decoration:underline}
 .fsel:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(6,136,202,.12)}
 .fsel:disabled{color:var(--n3);background:var(--n1);cursor:not-allowed}
 
+/* ===== סלייסר (assets/slicer.js) =====================================
+   מסנן עם חיפוש בתוך הרשימה ובחירה מרובה. כפתור, ובחלונית שנפתחת — חיפוש,
+   «בחירת הכל», «ניקוי» ורשימת תיבות סימון. */
+.msl{position:relative;flex:0 0 auto}
+.msl > button{
+  display:inline-flex;align-items:center;gap:8px;font-family:var(--font);font-size:13px;font-weight:500;
+  color:var(--n5);background:#fff;border:1px solid var(--line-strong);border-radius:8px;
+  padding:8px 12px;min-width:150px;max-width:260px;cursor:pointer;
+}
+.msl > button .v{flex:1 1 auto;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msl > button .l{color:var(--n3);font-weight:400;white-space:nowrap}
+.msl > button::after{content:"▾";color:var(--n3);font-size:11px}
+.msl.has > button{border-color:var(--blue);background:rgba(6,136,202,.06)}
+.msl.has > button .v{color:var(--blue-deep);font-weight:600}
+.msl.open > button{border-color:var(--blue);box-shadow:0 0 0 3px rgba(6,136,202,.12)}
+.msl .pop{
+  position:absolute;top:calc(100% + 5px);inset-inline-start:0;z-index:60;width:300px;
+  background:#fff;border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 10px 30px rgba(10,14,39,.16);
+  padding:9px;display:flex;flex-direction:column;gap:7px;
+}
+.msl .pop[hidden]{display:none}
+.msl .pop input[type=search]{
+  font-family:var(--font);font-size:13px;border:1px solid var(--line-strong);border-radius:7px;padding:7px 10px;width:100%;
+}
+.msl .pop input[type=search]:focus{outline:none;border-color:var(--blue)}
+.msl .ph{display:flex;gap:12px;font-size:12px}
+.msl .ph button{background:none;border:0;padding:0;color:var(--blue);cursor:pointer;font-family:var(--font);font-size:12px}
+.msl .ph button:hover{text-decoration:underline}
+.msl .ls{max-height:290px;overflow:auto;display:flex;flex-direction:column}
+.msl .ls label{display:flex;align-items:center;gap:8px;padding:6px 6px;border-radius:6px;font-size:13px;cursor:pointer}
+.msl .ls label:hover{background:var(--n1)}
+.msl .ls label[hidden]{display:none}
+.msl .ls label span{flex:1 1 auto}
+.msl .ls label i{font-style:normal;font-family:var(--mono);font-size:11px;color:var(--n3)}
+.msl .ls .none{font-size:12.5px;color:var(--n3);padding:6px}
+
 /* מתג צורת תצוגה: כרטיסים / טבלה */
 .viewseg{display:inline-flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;flex:0 0 auto}
 .viewseg button{

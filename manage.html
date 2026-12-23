@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=20261221-1">
+<link rel="stylesheet" href="assets/app.css?v=20261223-1">
 <style>
   /* ===== מסך הניהול — מה שאין במערכת העיצוב המשותפת ===================== */
 
@@ -134,39 +134,6 @@
   .tbl.sortable th.asc::after{content:"▲";opacity:.9;color:var(--blue);font-size:9px}
   .tbl.sortable th.desc::after{content:"▼";opacity:.9;color:var(--blue);font-size:9px}
 
-  /* סלייסר: כפתור, ובחלונית שנפתחת — חיפוש, ניקוי ורשימת תיבות סימון */
-  .msl{position:relative;flex:0 0 auto}
-  .msl > button{
-    display:inline-flex;align-items:center;gap:8px;font-family:var(--font);font-size:13px;font-weight:500;
-    color:var(--n5);background:#fff;border:1px solid var(--line-strong);border-radius:8px;
-    padding:8px 12px;min-width:150px;max-width:260px;cursor:pointer;
-  }
-  .msl > button .v{flex:1 1 auto;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .msl > button .l{color:var(--n3);font-weight:400;white-space:nowrap}
-  .msl > button::after{content:"▾";color:var(--n3);font-size:11px}
-  .msl.has > button{border-color:var(--blue);background:rgba(6,136,202,.06)}
-  .msl.has > button .v{color:var(--blue-deep);font-weight:600}
-  .msl.open > button{border-color:var(--blue);box-shadow:0 0 0 3px rgba(6,136,202,.12)}
-  .msl .pop{
-    position:absolute;top:calc(100% + 5px);inset-inline-start:0;z-index:60;width:300px;
-    background:#fff;border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 10px 30px rgba(10,14,39,.16);
-    padding:9px;display:flex;flex-direction:column;gap:7px;
-  }
-  .msl .pop[hidden]{display:none}
-  .msl .pop input[type=search]{
-    font-family:var(--font);font-size:13px;border:1px solid var(--line-strong);border-radius:7px;padding:7px 10px;width:100%;
-  }
-  .msl .pop input[type=search]:focus{outline:none;border-color:var(--blue)}
-  .msl .ph{display:flex;gap:12px;font-size:12px}
-  .msl .ph button{background:none;border:0;padding:0;color:var(--blue);cursor:pointer;font-family:var(--font);font-size:12px}
-  .msl .ph button:hover{text-decoration:underline}
-  .msl .ls{max-height:290px;overflow:auto;display:flex;flex-direction:column}
-  .msl .ls label{display:flex;align-items:center;gap:8px;padding:6px 6px;border-radius:6px;font-size:13px;cursor:pointer}
-  .msl .ls label:hover{background:var(--n1)}
-  .msl .ls label[hidden]{display:none}
-  .msl .ls label span{flex:1 1 auto}
-  .msl .ls label i{font-style:normal;font-family:var(--mono);font-size:11px;color:var(--n3)}
-  .msl .ls .none{font-size:12.5px;color:var(--n3);padding:6px}
 
   .mg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 18px}
   .mg-f{display:flex;flex-direction:column;gap:5px;margin-bottom:13px}
@@ -447,15 +414,15 @@
         <input type="search" id="q" placeholder="חיפוש מדד…" aria-label="חיפוש מדד">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       </label>
-      <select class="fsel" id="fTheme" aria-label="סינון לפי נושא"></select>
-      <select class="fsel" id="fSub" aria-label="סינון לפי תת נושא"></select>
-      <select class="fsel" id="fStatus" aria-label="סינון לפי סטטוס"></select>
-      <select class="fsel" id="fSource" aria-label="סינון לפי מקור"></select>
+      <select class="fsel" id="fTheme" data-lab="נושא" aria-label="סינון לפי נושא"></select>
+      <select class="fsel" id="fSub" data-lab="תת נושא" aria-label="סינון לפי תת נושא"></select>
+      <select class="fsel" id="fStatus" data-lab="סטטוס" aria-label="סינון לפי סטטוס"></select>
+      <select class="fsel" id="fSource" data-lab="מקור" aria-label="סינון לפי מקור"></select>
       <!-- ברירת המחדל: רק מדדים שמופיעים במפת המדידה -->
-      <select class="fsel" id="fMap" aria-label="סינון לפי הופעה במפה">
-        <option value="1" selected>רק מדדים במפה</option>
-        <option value="0">רק שאינם במפה</option>
+      <select class="fsel" id="fMap" data-lab="במפה" aria-label="סינון לפי הופעה במפה">
         <option value="">במפה ומחוצה לה</option>
+        <option value="1" selected>מוצג במפה</option>
+        <option value="0">אינו מוצג במפה</option>
       </select>
       <div class="chips" style="margin-inline-start:auto">
         <!-- בוחר העמודות: הבחירה נשמרת בדפדפן -->
@@ -485,8 +452,8 @@
         <input type="search" id="cq" placeholder="חיפוש בהערות…" aria-label="חיפוש בהערות">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       </label>
-      <select class="fsel" id="cStatus" aria-label="סינון לפי סטטוס טיפול"></select>
-      <select class="fsel" id="cSource" aria-label="סינון לפי מקור ההערה"></select>
+      <select class="fsel" id="cStatus" data-lab="סטטוס טיפול" aria-label="סינון לפי סטטוס טיפול"></select>
+      <select class="fsel" id="cSource" data-lab="מקור ההערה" aria-label="סינון לפי מקור ההערה"></select>
     </div>
     <div id="cmtList"></div>
   </section>
@@ -519,10 +486,10 @@
           <input type="search" id="pq" placeholder="חיפוש מדד פוטנציאלי…" aria-label="חיפוש מדד פוטנציאלי">
           <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         </label>
-        <select class="fsel" id="pTheme" aria-label="סינון לפי נושא"></select>
-        <select class="fsel" id="pSub" aria-label="סינון לפי תת נושא"></select>
-        <select class="fsel" id="pStatus" aria-label="סינון לפי סטטוס"></select>
-        <select class="fsel" id="pSource" aria-label="סינון לפי מקור הנתונים"></select>
+        <select class="fsel" id="pTheme" data-lab="נושא" aria-label="סינון לפי נושא"></select>
+        <select class="fsel" id="pSub" data-lab="תת נושא" aria-label="סינון לפי תת נושא"></select>
+        <select class="fsel" id="pStatus" data-lab="סטטוס" aria-label="סינון לפי סטטוס"></select>
+        <select class="fsel" id="pSource" data-lab="מקור הנתונים" aria-label="סינון לפי מקור הנתונים"></select>
         <div class="chips" style="margin-inline-start:auto">
           <button class="chip" id="popenOnly" type="button">רק עם הערות פתוחות</button>
           <button class="btn-primary" id="newPotBtn" type="button">+ מדד פוטנציאלי</button>
@@ -543,7 +510,7 @@
           <input type="search" id="pcq" placeholder="חיפוש בהערות…" aria-label="חיפוש בהערות">
           <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         </label>
-        <select class="fsel" id="pcStatus" aria-label="סינון לפי סטטוס טיפול"></select>
+        <select class="fsel" id="pcStatus" data-lab="סטטוס טיפול" aria-label="סינון לפי סטטוס טיפול"></select>
       </div>
       <div id="pcmtList"></div>
     </section>
@@ -557,11 +524,10 @@
         <input type="search" id="aq" placeholder="חיפוש מדד…" aria-label="חיפוש מדד">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       </label>
-      <!-- סלייסרים: חיפוש בתוך הרשימה ובחירה מרובה. נבנים ב-renderSlicers שב-manage.js -->
-      <div class="msl" data-f="theme" data-lab="נושא"></div>
-      <div class="msl" data-f="sub" data-lab="תת נושא"></div>
-      <div class="msl" data-f="kind" data-lab="קיים / פוטנציאלי"></div>
-      <div class="msl" data-f="st" data-lab="סטטוס"></div>
+      <select class="fsel" id="aTheme" data-lab="נושא" aria-label="סינון לפי נושא"></select>
+      <select class="fsel" id="aSub" data-lab="תת נושא" aria-label="סינון לפי תת נושא"></select>
+      <select class="fsel" id="aKind" data-lab="קיים / פוטנציאלי" aria-label="קיים או פוטנציאלי"></select>
+      <select class="fsel" id="aSt" data-lab="סטטוס" aria-label="סינון לפי סטטוס"></select>
       <button class="chip" id="aClear" type="button" hidden>ניקוי הסינון</button>
       <span class="mg-cnt" id="aCount"></span>
     </div>
@@ -619,6 +585,7 @@
 <script src="assets/data.js?v=20261220-2"></script>
 <script src="assets/themes_info.js?v=20261220-1"></script>
 <script src="assets/collect.js?v=20261116-1"></script>
-<script src="assets/manage.js?v=20261223-2"></script>
+<script src="assets/slicer.js?v=20261223-1"></script>
+<script src="assets/manage.js?v=20261223-3"></script>
 </body>
 </html>

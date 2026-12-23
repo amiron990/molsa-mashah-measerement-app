@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=20261221-1">
+<link rel="stylesheet" href="assets/app.css?v=20261223-1">
 </head>
 <body>
 
@@ -54,8 +54,8 @@
         <input type="search" id="q" placeholder="חיפוש מדד…" aria-label="חיפוש מדד">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       </label>
-      <select class="fsel" id="themeSel" aria-label="סינון לפי נושא"></select>
-      <select class="fsel" id="subSel" aria-label="סינון לפי תת נושא"></select>
+      <select class="fsel" id="themeSel" data-lab="נושא" aria-label="סינון לפי נושא"></select>
+      <select class="fsel" id="subSel" data-lab="תת נושא" aria-label="סינון לפי תת נושא"></select>
       <div class="chips" style="margin-inline-start:auto">
         <button class="chip" id="rateToggle" type="button">רק מדדים שטרם דירגתי</button>
       </div>
@@ -83,6 +83,7 @@
 <script src="assets/data.js?v=20261220-2"></script>
 <script src="assets/themes_info.js?v=20261220-1"></script>
 <script src="assets/collect.js?v=20261116-1"></script>
-<script src="assets/concept.js?v=20261220-1"></script>
+<script src="assets/slicer.js?v=20261223-1"></script>
+<script src="assets/concept.js?v=20261223-1"></script>
 </body>
 </html>

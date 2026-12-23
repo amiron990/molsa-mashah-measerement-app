@@ -250,7 +250,7 @@
 
   /* ---------- מצב המסך ---------- */
   var state = {
-    q: '', theme: null, sub: null,
+    q: '', themes: [], subs: [],   /* בחירה מרובה בסלייסרים; מערך ריק = הכול */
     unratedOnly: false, view: 'hier',
     scope: NATIONAL
   };
@@ -450,8 +450,8 @@
     }
     document.querySelectorAll('.sub.sel').forEach(function (n) { n.classList.remove('sel'); });
     btn.classList.add('sel');
-    state.theme = theme;
-    state.sub = sub;
+    state.themes = [theme];
+    state.subs = [sub];
     syncChips();
     renderList();
     $('#list').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -565,9 +565,9 @@
     }).concat(extra);
   }
 
-  function subsFor(theme) {
+  function subsFor(themes) {
     var out = [];
-    var pool = CORE.filter(function (d) { return !theme || d.theme === theme; });
+    var pool = CORE.filter(function (d) { return !themes.length || themes.indexOf(d.theme) >= 0; });
     var order = [];
     THEMES.forEach(function (t) { order = order.concat(t.subs); });
     pool.forEach(function (d) { if (out.indexOf(d.sub) < 0) out.push(d.sub); });
@@ -583,43 +583,55 @@
     return o;
   }
 
+  /* סלייסרים (assets/slicer.js): חיפוש בתוך הרשימה ובחירה מרובה. רק נושאים ותתי נושאים
+     שיש בהם מדדים מוצגים, והמספר שלצד כל ערך הוא מספר המדדים בו. */
+  function slicerOpt(v, n, on) {
+    var o = opt(v, v);
+    o.setAttribute('data-n', n);
+    o.selected = on;
+    return o;
+  }
+
   function renderThemeSel() {
     var ts = $('#themeSel');
     ts.innerHTML = '';
-    ts.appendChild(opt('', 'כל הנושאים (' + CORE.length + ')'));
-    themesWithData().forEach(function (t) {
+    ts.appendChild(opt('', 'כל הנושאים'));
+    var avail = themesWithData();
+    state.themes = state.themes.filter(function (t) { return avail.indexOf(t) >= 0; });
+    avail.forEach(function (t) {
       var n = CORE.filter(function (d) { return d.theme === t; }).length;
-      ts.appendChild(opt(t, t + ' (' + n + ')'));
+      ts.appendChild(slicerOpt(t, n, state.themes.indexOf(t) >= 0));
     });
-    ts.value = state.theme || '';
     renderSubSel();
   }
 
   function renderSubSel() {
     var ss = $('#subSel');
-    var subs = subsFor(state.theme);
+    var subs = subsFor(state.themes);
+    state.subs = state.subs.filter(function (sn) { return subs.indexOf(sn) >= 0; });
     ss.innerHTML = '';
-    ss.appendChild(opt('', state.theme ? 'כל תתי הנושאים בנושא' : 'כל תתי הנושאים'));
+    ss.appendChild(opt('', 'כל תתי הנושאים'));
     subs.forEach(function (sn) {
-      var n = CORE.filter(function (d) { return d.sub === sn && (!state.theme || d.theme === state.theme); }).length;
-      ss.appendChild(opt(sn, sn + ' (' + n + ')'));
+      var n = CORE.filter(function (d) {
+        return d.sub === sn && (!state.themes.length || state.themes.indexOf(d.theme) >= 0);
+      }).length;
+      ss.appendChild(slicerOpt(sn, n, state.subs.indexOf(sn) >= 0));
     });
-    if (state.sub && subs.indexOf(state.sub) < 0) state.sub = null;
-    ss.value = state.sub || '';
+    if (window.KYD && KYD.slicer) KYD.slicer.refresh(ss);
   }
 
   function syncChips() {
     if (!$('#themeSel')) return;
-    $('#themeSel').value = state.theme || '';
-    renderSubSel();
+    renderThemeSel();
+    if (window.KYD && KYD.slicer) KYD.slicer.refresh($('#themeSel'));
     $('#rateToggle').classList.toggle('on', state.unratedOnly);
   }
 
   function filtered() {
     var q = state.q.trim();
     return CORE.filter(function (d) {
-      if (state.theme && d.theme !== state.theme) return false;
-      if (state.sub && d.sub !== state.sub) return false;
+      if (state.themes.length && state.themes.indexOf(d.theme) < 0) return false;
+      if (state.subs.length && state.subs.indexOf(d.sub) < 0) return false;
       if (state.unratedOnly && ratingOf(d.id)) return false;
       if (q && (d.name + ' ' + d.sub + ' ' + d.theme + ' ' + d.source + ' ' + d.desc).indexOf(q) < 0) return false;
       return true;
@@ -847,12 +859,13 @@
     }
     $('#cntLabel').innerHTML = lbl;
 
-    if (state.sub) {
+    if (state.subs.length) {
       var bar = el('div', 'filters', '');
-      var c = el('button', 'chip on', 'תת נושא: ' + esc(state.sub) + ' ✕');
+      var c = el('button', 'chip on', (state.subs.length > 1 ? 'תתי נושא: ' : 'תת נושא: ') +
+        esc(state.subs.join(' · ')) + ' ✕');
       c.type = 'button';
       c.addEventListener('click', function () {
-        state.sub = null; state.theme = null;
+        state.subs = []; state.themes = [];
         document.querySelectorAll('.sub.sel').forEach(function (n) { n.classList.remove('sel'); });
         syncChips(); renderList();
       });
@@ -877,7 +890,7 @@
         (g.framework ? '' : '<span class="n">· נתוני רקע, מחוץ למפת הנושאים</span>')));
 
       g.subs.forEach(function (s) {
-        if (g.subs.length > 1 || state.sub == null) box.appendChild(el('div', 'subhead', esc(s.sub)));
+        if (g.subs.length > 1 || state.subs.length !== 1) box.appendChild(el('div', 'subhead', esc(s.sub)));
         var cw = el('div', 'cards');
         s.items.forEach(function (d) { cw.appendChild(card(d)); });
         box.appendChild(cw);
@@ -1704,8 +1717,8 @@
       return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : null;
     };
     var t = get('theme'), sb = get('sub');
-    if (t) state.theme = t;
-    if (sb) state.sub = sb;
+    if (t) state.themes = [t];
+    if (sb) state.subs = [sb];
   }
 
   /* מאזיני סרגל הסינון — קיימים רק במסך שיש בו רשימת מדדים */
@@ -1717,13 +1730,17 @@
       qt = setTimeout(function () { state.q = v; renderList(); }, 120);
     });
 
+    if (window.KYD && KYD.slicer) {
+      KYD.slicer.enhance($('#themeSel'));
+      KYD.slicer.enhance($('#subSel'));
+    }
     $('#themeSel').addEventListener('change', function () {
-      state.theme = this.value || null;
-      state.sub = null;
+      state.themes = KYD.slicer.vals(this);
+      /* תת נושא שאינו שייך לנושאים שנבחרו יוצא מהבחירה ב-renderSubSel */
       renderSubSel(); renderList();
     });
     $('#subSel').addEventListener('change', function () {
-      state.sub = this.value || null;
+      state.subs = KYD.slicer.vals(this);
       renderList();
     });
 

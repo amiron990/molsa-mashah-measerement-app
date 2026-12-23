@@ -35,9 +35,7 @@
     screen: 'home', view: 'ind', pview: 'pot',
     sel: null,       /* { kind, id } של הפריט הפתוח בחלונית; id ריק = חדש */
     popenOnly: false,
-    allF: { theme: [], sub: [], kind: [], st: [] },  /* בחירות הסלייסרים במבט המשולב */
     allSort: { k: '', dir: 1 },                      /* מיון לפי עמודה; k ריק = סדר ברירת המחדל */
-    allOpen: null,                                   /* הסלייסר שהחלונית שלו פתוחה */
     reply: null      /* מזהה ההערה שתיבת התגובה פתוחה עליה */
   };
 
@@ -312,15 +310,26 @@
     sel.innerHTML = opts.join('');
   }
 
-  /** select של מסנן: תווית «הכול» ואחריה הערכים, בלי לאבד את הבחירה הנוכחית */
-  function fillSel(id, label, items) {
+  /** הערכים שנבחרו בסלייסר (assets/slicer.js); מערך ריק = הכול */
+  function sv(id) { return w.KYD.slicer.vals($(id)); }
+
+  /** מסנן שמתאים לשורה: לא נבחר דבר, או שהערך של השורה בין הנבחרים */
+  function pick(id, v) {
+    var on = sv(id);
+    return !on.length || on.indexOf(String(v === null || v === undefined ? '' : v).trim()) >= 0;
+  }
+
+  /** select של מסנן: תווית «הכול» ואחריה הערכים, בלי לאבד את הבחירה הנוכחית.
+      counts — מספר לצד כל ערך (לא חובה). */
+  function fillSel(id, label, items, counts) {
     var sel = $(id);
     if (!sel) return;
-    var cur = sel.value;
+    var cur = w.KYD.slicer.vals(sel);
     sel.innerHTML = '<option value="">' + esc(label) + '</option>' +
       items.map(function (v) {
         var val = Array.isArray(v) ? v[0] : v, tx = Array.isArray(v) ? v[1] : v;
-        return '<option value="' + esc(val) + '"' + (val === cur ? ' selected' : '') + '>' + esc(tx) + '</option>';
+        return '<option value="' + esc(val) + '"' + (cur.indexOf(val) >= 0 ? ' selected' : '') +
+          (counts && counts[val] !== undefined ? ' data-n="' + counts[val] + '"' : '') + '>' + esc(tx) + '</option>';
       }).join('');
   }
 
@@ -598,12 +607,10 @@
 
   function matches(r) {
     var q = $('q').value.trim().toLowerCase();
-    var mp = $('fMap').value;
-    if (mp !== '' && inMap(r) !== mp) return false;
+    if (!pick('fMap', inMap(r))) return false;
     var pairs = [['fTheme', 'נושא'], ['fSub', 'תת נושא'], ['fStatus', 'סטטוס'], ['fSource', 'מקור המידע']];
     for (var i = 0; i < pairs.length; i++) {
-      var v = $(pairs[i][0]).value;
-      if (v && String(r[pairs[i][1]] || '') !== v) return false;
+      if (!pick(pairs[i][0], r[pairs[i][1]])) return false;
     }
     if (q && hay(r, ['מזהה', 'שם המדד', 'שם מקוצר', 'נושא', 'תת נושא']).indexOf(q) < 0) return false;
     return true;
@@ -683,13 +690,15 @@
 
   function potMatches(r) {
     var q = $('pq').value.trim().toLowerCase();
-    if ($('pStatus').value === '__open' && !potOpen(r)) return false;
+    /* בכל סלייסר — «או» בין הערכים שנבחרו. __none = ערך ריק; __open = כל משימה פתוחה */
     var pairs = [['pTheme', 'נושא'], ['pSub', 'תת נושא'], ['pStatus', 'סטטוס'], ['pSource', 'מקור הנתונים']];
     for (var i = 0; i < pairs.length; i++) {
-      if (pairs[i][0] === 'pStatus' && $('pStatus').value === '__open') continue;
-      var v = $(pairs[i][0]).value;
-      if (v === '__none') { if (String(r[pairs[i][1]] || '').trim()) return false; continue; }
-      if (v && String(r[pairs[i][1]] || '') !== v) return false;
+      var on = sv(pairs[i][0]);
+      if (!on.length) continue;
+      var cell = String(r[pairs[i][1]] || '').trim();
+      var ok = on.indexOf(cell) >= 0 || (!cell && on.indexOf('__none') >= 0) ||
+               (pairs[i][0] === 'pStatus' && on.indexOf('__open') >= 0 && potOpen(r));
+      if (!ok) return false;
     }
     if (S.popenOnly && !openCount(r['מזהה זמני'], 'pot')) return false;
     if (q && hay(r, ['מזהה זמני', 'שם מדד', 'הסבר על שיטת המדידה', 'נושא', 'תת נושא']).indexOf(q) < 0) return false;
@@ -697,12 +706,16 @@
   }
 
   function renderPot() {
-    var theme = $('pTheme').value, status = $('pStatus').value;
-    fillSel('pTheme', 'כל הנושאים', values(S.pot, 'נושא', themeNames()));
-    if (theme === '__none') $('pTheme').insertAdjacentHTML('beforeend', '<option value="__none" selected>ללא נושא</option>');
-    fillSel('pSub', 'כל תתי הנושאים', values(S.pot, 'תת נושא', subsOf($('pTheme').value === '__none' ? '' : $('pTheme').value)));
-    fillSel('pStatus', 'כל הסטטוסים', [['__open', 'כל המשימות הפתוחות']].concat(potStatuses()));
-    if (status === '__none') $('pStatus').insertAdjacentHTML('beforeend', '<option value="__none" selected>ללא סטטוס</option>');
+    /* «ללא נושא» / «ללא סטטוס» מוצעים רק כשיש שורות כאלה */
+    var blank = function (col) { return S.pot.some(function (r) { return !String(r[col] || '').trim(); }); };
+    fillSel('pTheme', 'כל הנושאים', values(S.pot, 'נושא', []).concat(blank('נושא') ? [['__none', 'ללא נושא']] : []));
+    var themes = sv('pTheme').filter(function (t) { return t !== '__none'; });
+    var pool = themes.length ? S.pot.filter(function (r) { return themes.indexOf(String(r['נושא'] || '').trim()) >= 0; }) : S.pot;
+    fillSel('pSub', 'כל תתי הנושאים', values(pool, 'תת נושא', []));
+    var used = values(S.pot, 'סטטוס', []);
+    fillSel('pStatus', 'כל הסטטוסים', [['__open', 'כל המשימות הפתוחות']]
+      .concat(potStatuses().filter(function (v) { return used.indexOf(v) >= 0; }))
+      .concat(blank('סטטוס') ? [['__none', 'ללא סטטוס']] : []));
     fillSel('pSource', 'כל מקורות הנתונים', values(S.pot, 'מקור הנתונים', []));
 
     var order = list('סטטוס פוטנציאל');
@@ -782,23 +795,6 @@
 
   var KIND_LAB = { ind: 'קיים', pot: 'פוטנציאלי' };
 
-  /** הערכים של סלייסר — רק מה שמופיע בפועל במדדים, כך שנושא או תת נושא שנשארו
-      ריקים אחרי איחוד או שינוי שם אינם מוצגים. תת נושא מצטמצם לנושאים שנבחרו. */
-  function slicerOpts(f, all) {
-    var F = S.allF, src = all;
-    if (f === 'sub' && F.theme.length) src = all.filter(function (x) { return F.theme.indexOf(String(x.theme || '')) >= 0; });
-    var n = {};
-    src.forEach(function (x) { var v = String(x[f] || '').trim(); if (v) n[v] = (n[v] || 0) + 1; });
-    var keys = Object.keys(n);
-    if (f === 'kind') keys.sort(function (a, b) { return a === 'ind' ? -1 : b === 'ind' ? 1 : 0; });
-    else if (f === 'st') {
-      var oi = list('סטטוס'), op = list('סטטוס פוטנציאל');
-      var rk = function (v) { var i = oi.indexOf(v); if (i >= 0) return i; i = op.indexOf(v); return i >= 0 ? 50 + i : 99; };
-      keys.sort(function (a, b) { return rk(a) - rk(b) || a.localeCompare(b, 'he'); });
-    } else keys.sort(function (a, b) { return a.localeCompare(b, 'he'); });
-    return keys.map(function (k) { return { v: k, t: f === 'kind' ? KIND_LAB[k] : k, n: n[k] }; });
-  }
-
   /** מקום בסדר הסטטוסים: קודם סטטוסי המדדים, אחריהם משימות הפוטנציאליים */
   function stRank(x) {
     var L = x.kind === 'ind' ? list('סטטוס') : list('סטטוס פוטנציאל');
@@ -822,108 +818,33 @@
     return c * S.allSort.dir || base;
   }
 
-  function sliceLabel(f, opts) {
-    var sel = S.allF[f];
-    if (!sel.length) return 'הכל';
-    if (sel.length === 1) {
-      var o = opts.filter(function (x) { return x.v === sel[0]; })[0];
-      return o ? o.t : sel[0];
-    }
-    return sel.length + ' נבחרו';
+  /** מספר המדדים לכל ערך — מוצג לצד הערך בסלייסר */
+  function countBy(rows, f) {
+    var n = {};
+    rows.forEach(function (x) { var v = String(x[f] || '').trim(); if (v) n[v] = (n[v] || 0) + 1; });
+    return n;
   }
 
-  /** בונה את כפתורי הסלייסרים. חלונית פתוחה נבנית מחדש רק כשצריך — כדי לא לאבד את החיפוש */
-  function renderSlicers(all) {
-    $('scr_all').querySelectorAll('.msl').forEach(function (box) {
-      var f = box.getAttribute('data-f'), opts = slicerOpts(f, all);
-      /* בחירה שכבר אינה אפשרית (למשל תת נושא של נושא שהוסר) — יוצאת מהסינון */
-      var avail = opts.map(function (o) { return o.v; });
-      S.allF[f] = S.allF[f].filter(function (v) { return avail.indexOf(v) >= 0; });
-      if (!box.firstChild) {
-        box.innerHTML = '<button type="button" aria-haspopup="true"><span class="l">' + esc(box.getAttribute('data-lab')) +
-          ':</span><span class="v"></span></button>' +
-          '<div class="pop" hidden><input type="search" placeholder="חיפוש…" aria-label="חיפוש ב' +
-          esc(box.getAttribute('data-lab')) + '"><div class="ph"><button type="button" data-a="all">בחירת הכל</button>' +
-          '<button type="button" data-a="none">ניקוי</button></div><div class="ls"></div></div>';
-      }
-      box.querySelector('.v').textContent = sliceLabel(f, opts);
-      box.classList.toggle('has', S.allF[f].length > 0);
-      var pop = box.querySelector('.pop');
-      if (!pop.hidden && S.allOpen === f && box.getAttribute('data-built') === '1') return;
-      box.querySelector('.ls').innerHTML = opts.length ? opts.map(function (o) {
-        return '<label data-t="' + esc(String(o.t).toLowerCase()) + '"><input type="checkbox" value="' + esc(o.v) + '"' +
-          (S.allF[f].indexOf(o.v) >= 0 ? ' checked' : '') + '><span>' + esc(o.t) + '</span><i>' + o.n + '</i></label>';
-      }).join('') : '<div class="none">אין ערכים</div>';
-      box.setAttribute('data-built', pop.hidden ? '0' : '1');
-      filterSlicer(box);
-    });
-    var any = Object.keys(S.allF).some(function (k) { return S.allF[k].length; }) || $('aq').value.trim();
-    $('aClear').hidden = !any;
+  /** ממלא את הסלייסרים של המבט המשולב — רק ערכים שיש להם מדדים בפועל, כך שנושא או
+      תת נושא שנשארו ריקים אחרי איחוד או שינוי שם אינם מוצגים. תת נושא מצטמצם לנושאים שנבחרו. */
+  function fillAllSlicers(all) {
+    var he = function (a, b) { return a.localeCompare(b, 'he'); };
+    var nt = countBy(all, 'theme');
+    fillSel('aTheme', 'כל הנושאים', Object.keys(nt).sort(he), nt);
+    var th = sv('aTheme');
+    var pool = th.length ? all.filter(function (x) { return th.indexOf(String(x.theme || '').trim()) >= 0; }) : all;
+    var ns = countBy(pool, 'sub');
+    fillSel('aSub', 'כל תתי הנושאים', Object.keys(ns).sort(he), ns);
+    var nk = countBy(all, 'kind');
+    fillSel('aKind', 'קיימים ופוטנציאליים', ['ind', 'pot'].filter(function (k) { return nk[k]; })
+      .map(function (k) { return [k, KIND_LAB[k]]; }), nk);
+    var nst = countBy(all, 'st'), oi = list('סטטוס'), op = list('סטטוס פוטנציאל');
+    var rk = function (v) { var i = oi.indexOf(v); if (i >= 0) return i; i = op.indexOf(v); return i >= 0 ? 50 + i : 99; };
+    fillSel('aSt', 'כל הסטטוסים', Object.keys(nst).sort(function (a, b) { return rk(a) - rk(b) || he(a, b); }), nst);
   }
 
-  function filterSlicer(box) {
-    var q = box.querySelector('.pop input[type=search]').value.trim().toLowerCase();
-    box.querySelectorAll('.ls label').forEach(function (l) {
-      l.hidden = q && l.getAttribute('data-t').indexOf(q) < 0;
-    });
-  }
-
-  function closeSlicers() {
-    S.allOpen = null;
-    $('scr_all').querySelectorAll('.msl').forEach(function (box) {
-      box.classList.remove('open');
-      box.querySelector('.pop') && (box.querySelector('.pop').hidden = true);
-    });
-  }
-
-  function wireSlicers() {
-    var root = $('scr_all');
-    root.addEventListener('click', function (e) {
-      var box = e.target.closest('.msl');
-      if (!box) return;
-      e.stopPropagation();
-      var f = box.getAttribute('data-f'), pop = box.querySelector('.pop');
-      if (e.target.closest('.msl > button')) {
-        var wasOpen = !pop.hidden;
-        closeSlicers();
-        if (!wasOpen) {
-          S.allOpen = f;
-          box.setAttribute('data-built', '0');
-          pop.hidden = false;
-          box.classList.add('open');
-          renderSlicers(allRows());
-          box.setAttribute('data-built', '1');
-          pop.querySelector('input[type=search]').value = '';
-          filterSlicer(box);
-          pop.querySelector('input[type=search]').focus();
-        }
-        return;
-      }
-      var a = e.target.closest('.ph button');
-      if (a) {
-        if (a.getAttribute('data-a') === 'none') S.allF[f] = [];
-        else S.allF[f] = [].slice.call(box.querySelectorAll('.ls label:not([hidden]) input')).map(function (i) { return i.value; });
-        box.querySelectorAll('.ls input').forEach(function (i) { i.checked = S.allF[f].indexOf(i.value) >= 0; });
-        renderAll();
-      }
-    });
-    root.addEventListener('change', function (e) {
-      var box = e.target.closest('.msl');
-      if (!box || e.target.type !== 'checkbox') return;
-      var f = box.getAttribute('data-f');
-      S.allF[f] = [].slice.call(box.querySelectorAll('.ls input:checked')).map(function (i) { return i.value; });
-      renderAll();
-    });
-    root.addEventListener('input', function (e) {
-      var box = e.target.closest('.msl');
-      if (box && e.target.type === 'search') filterSlicer(box);
-    });
-    root.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && S.allOpen) { e.stopPropagation(); closeSlicers(); }
-    });
-    d.addEventListener('click', function () { if (S.allOpen) closeSlicers(); });
-
-    root.querySelector('thead').addEventListener('click', function (e) {
+  function wireAll() {
+    $('scr_all').querySelector('thead').addEventListener('click', function (e) {
       var th = e.target.closest('th[data-k]');
       if (!th) return;
       var k = th.getAttribute('data-k');
@@ -933,9 +854,11 @@
       else S.allSort = { k: '', dir: 1 };
       renderAll();
     });
-    $('aq').addEventListener('input', renderAll);
+    wireInputs(['aq', 'aSub', 'aKind', 'aSt'], renderAll);
+    /* נושא אחר מצמצם את תתי הנושאים; תת נושא שכבר אינו שייך יוצא מהבחירה ב-fillSel */
+    wireInputs(['aTheme'], renderAll);
     $('aClear').addEventListener('click', function () {
-      Object.keys(S.allF).forEach(function (k) { S.allF[k] = []; });
+      ['aTheme', 'aSub', 'aKind', 'aSt'].forEach(function (id) { w.KYD.slicer.set($(id), []); });
       $('aq').value = '';
       renderAll();
     });
@@ -943,12 +866,11 @@
 
   function renderAll() {
     var all = allRows();
-    renderSlicers(all);
-    var F = S.allF;
+    fillAllSlicers(all);
     var q = $('aq').value.trim().toLowerCase();
-    var hit = function (f, x) { return !F[f].length || F[f].indexOf(String(x[f] || '').trim()) >= 0; };
+    $('aClear').hidden = !(sv('aTheme').length || sv('aSub').length || sv('aKind').length || sv('aSt').length || q);
     var rows = all.filter(function (x) {
-      if (!hit('theme', x) || !hit('sub', x) || !hit('kind', x) || !hit('st', x)) return false;
+      if (!pick('aTheme', x.theme) || !pick('aSub', x.sub) || !pick('aKind', x.kind) || !pick('aSt', x.st)) return false;
       if (q && [x.id, x.name, x.short, x.theme, x.sub, x.src].join(' ').toLowerCase().indexOf(q) < 0) return false;
       return true;
     }).sort(allCmp);
@@ -1354,10 +1276,9 @@
     fillSel(ids.src, 'כל המקורות', ['סדנה', 'ידני']);
 
     var q = $(ids.q).value.trim().toLowerCase();
-    var stv = $(ids.st).value, srcv = $(ids.src) ? $(ids.src).value : '';
     function ok(c) {
-      if (stv && String(c['סטטוס טיפול'] || '') !== stv) return false;
-      if (srcv && String(c['מקור'] || '') !== srcv) return false;
+      if (!pick(ids.st, c['סטטוס טיפול'])) return false;
+      if ($(ids.src) && !pick(ids.src, c['מקור'])) return false;
       return !q || hay(c, ['תוכן ההערה', 'שם המדד', 'ממי התקבל', 'מזהה מדד']).indexOf(q) >= 0;
     }
 
@@ -1472,8 +1393,12 @@
       if (S.view === 'ind') {
         renderSeed();
         fillSel('fTheme', 'כל הנושאים', values(S.ind, 'נושא', []));
-        fillSel('fSub', 'כל תתי הנושאים', values(S.ind, 'תת נושא', []));
-        fillSel('fStatus', 'כל הסטטוסים', values(S.ind, 'סטטוס', list('סטטוס')));
+        var ft = sv('fTheme');
+        fillSel('fSub', 'כל תתי הנושאים', values(ft.length ? S.ind.filter(function (r) {
+          return ft.indexOf(String(r['נושא'] || '').trim()) >= 0; }) : S.ind, 'תת נושא', []));
+        fillSel('fStatus', 'כל הסטטוסים', list('סטטוס').filter(function (v) {
+          return S.ind.some(function (r) { return String(r['סטטוס']).trim() === v; });
+        }).concat(values(S.ind, 'סטטוס', []).filter(function (v) { return list('סטטוס').indexOf(v) < 0; })));
         fillSel('fSource', 'כל המקורות', values(S.ind, 'מקור המידע', []));
         renderInd();
       } else {
@@ -1489,6 +1414,8 @@
       if (S.pview === 'pot') renderPot();
       else renderCmt('pot');
     }
+    /* בחירה שנקבעה בקוד (מעבר מהמסך הראשי) — הסלייסרים מציגים אותה */
+    w.KYD.slicer.refreshAll();
   }
 
   /* ---------- הסברי נושאים ותתי נושאים ----------
@@ -1828,7 +1755,9 @@
       renderPot();
     }
 
-    wireInputs(['q', 'fTheme', 'fSub', 'fStatus', 'fSource', 'fMap'], renderInd);
+    wireInputs(['q', 'fSub', 'fStatus', 'fSource', 'fMap'], renderInd);
+    /* נושא מצמצם את רשימת תתי הנושאים — ולכן רינדור של כל המסך */
+    wireInputs(['fTheme'], render);
     wireColPick();
     wireInputs(['cq', 'cStatus', 'cSource'], function () { renderCmt('ind'); });
     wireInputs(['pq', 'pTheme', 'pSub', 'pStatus', 'pSource'], renderPot);
@@ -1836,7 +1765,10 @@
 
     chip('popenOnly', 'popenOnly', renderPot);
 
-    wireSlicers();
+    /* כל מסנני הבחירה הופכים לסלייסרים עם חיפוש ובחירה מרובה */
+    ['fTheme', 'fSub', 'fStatus', 'fSource', 'fMap', 'cStatus', 'cSource', 'pTheme', 'pSub', 'pStatus', 'pSource',
+     'pcStatus', 'aTheme', 'aSub', 'aKind', 'aSt'].forEach(function (id) { w.KYD.slicer.enhance($(id)); });
+    wireAll();
 
     ['indBody', 'potBody', 'allBody'].forEach(function (id) {
       $(id).addEventListener('click', function (e) {
