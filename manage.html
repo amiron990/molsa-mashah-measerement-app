@@ -103,19 +103,70 @@
   }
   .mg-drawer .df .spacer{flex:1 1 auto}
 
-  /* מבט משולב: החלונית היא מסך צד — חצי מהרוחב לה וחצי לרשימה, בלי לכסות את הרשימה */
-  body.split .mg-drawer{width:50vw;box-shadow:none;border-inline-end:1px solid var(--n2)}
-  body.split .wrap{max-width:none;margin-inline-start:50vw;padding-inline:22px}
-  /* בחצי הרוחב הטבלה צריכה להיכנס בלי גלילה הצידה: הטקסט נשבר לשורות */
+  /* מבט משולב: החלונית היא מסך צד משמאל — חצי מהרוחב לה וחצי לטבלה שמימין, בלי לכסות אותה */
+  body.allscr .mg-drawer{inset-inline-start:auto;inset-inline-end:0;box-shadow:none;border-inline-start:1px solid var(--n2);width:50vw}
+  [dir=rtl] body.allscr .mg-drawer{transform:translateX(-102%)}
+  [dir=rtl] body.allscr .mg-drawer.on{transform:none}
+  body.split .wrap{max-width:none;margin-inline-start:0;margin-inline-end:50vw;padding-inline:22px}
   body.split #scr_all .tbl td,body.split #scr_all .tbl th{padding-inline:8px;font-size:12.5px}
-  body.split #scr_all .tbl .mut,body.split #scr_all .st{white-space:normal}
-  body.split #scr_all .st{display:inline-block;line-height:1.4}
-  body.split .mg-tbl tr.sel td{background:rgba(6,136,202,.08)}
-  body.split .mg-tbl tr.sel td:first-child{box-shadow:inset -3px 0 0 var(--blue)}
+  body.split #scr_all .tbl .mut{white-space:normal}
+  body.split #scr_all .tbl{table-layout:fixed}
+  body.split #scr_all .tbl th{white-space:normal}
+  body.split #scr_all th[data-k=name]{width:27%}
+  body.split #scr_all th[data-k=kind]{width:13%}
+  body.split #scr_all th[data-k=st]{width:16%}
+  .mg-tbl tr.sel td{background:rgba(6,136,202,.08)}
+  .mg-tbl tr.sel td:first-child{box-shadow:inset -3px 0 0 var(--blue)}
   .mg-cnt{font-size:12.5px;color:var(--n3);margin-inline-start:auto}
   .typ{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap}
   .typ.ind{background:rgba(6,136,202,.1);color:var(--blue)}
   .typ.pot{background:rgba(124,58,237,.09);color:#6d3fc0}
+
+  /* סטטוס בטבלה המשולבת: נקודה צבעונית וטקסט — נשבר לשורות בלי «בועה» מעוותת */
+  .sdot{display:inline-flex;align-items:baseline;gap:7px;font-size:12.5px;font-weight:500;line-height:1.45;background:none !important;padding:0}
+  .sdot::before{content:"";flex:0 0 8px;height:8px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
+  .sdot.st-reword{color:#2A8A8A}
+
+  /* מיון לפי עמודה */
+  .tbl.sortable th[data-k]{cursor:pointer;user-select:none;white-space:nowrap}
+  .tbl.sortable th[data-k]:hover{color:var(--blue)}
+  .tbl.sortable th[data-k]::after{content:"↕";opacity:.3;margin-inline-start:5px;font-size:11px}
+  .tbl.sortable th.asc::after{content:"▲";opacity:.9;color:var(--blue);font-size:9px}
+  .tbl.sortable th.desc::after{content:"▼";opacity:.9;color:var(--blue);font-size:9px}
+
+  /* סלייסר: כפתור, ובחלונית שנפתחת — חיפוש, ניקוי ורשימת תיבות סימון */
+  .msl{position:relative;flex:0 0 auto}
+  .msl > button{
+    display:inline-flex;align-items:center;gap:8px;font-family:var(--font);font-size:13px;font-weight:500;
+    color:var(--n5);background:#fff;border:1px solid var(--line-strong);border-radius:8px;
+    padding:8px 12px;min-width:150px;max-width:260px;cursor:pointer;
+  }
+  .msl > button .v{flex:1 1 auto;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .msl > button .l{color:var(--n3);font-weight:400;white-space:nowrap}
+  .msl > button::after{content:"▾";color:var(--n3);font-size:11px}
+  .msl.has > button{border-color:var(--blue);background:rgba(6,136,202,.06)}
+  .msl.has > button .v{color:var(--blue-deep);font-weight:600}
+  .msl.open > button{border-color:var(--blue);box-shadow:0 0 0 3px rgba(6,136,202,.12)}
+  .msl .pop{
+    position:absolute;top:calc(100% + 5px);inset-inline-start:0;z-index:60;width:300px;
+    background:#fff;border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 10px 30px rgba(10,14,39,.16);
+    padding:9px;display:flex;flex-direction:column;gap:7px;
+  }
+  .msl .pop[hidden]{display:none}
+  .msl .pop input[type=search]{
+    font-family:var(--font);font-size:13px;border:1px solid var(--line-strong);border-radius:7px;padding:7px 10px;width:100%;
+  }
+  .msl .pop input[type=search]:focus{outline:none;border-color:var(--blue)}
+  .msl .ph{display:flex;gap:12px;font-size:12px}
+  .msl .ph button{background:none;border:0;padding:0;color:var(--blue);cursor:pointer;font-family:var(--font);font-size:12px}
+  .msl .ph button:hover{text-decoration:underline}
+  .msl .ls{max-height:290px;overflow:auto;display:flex;flex-direction:column}
+  .msl .ls label{display:flex;align-items:center;gap:8px;padding:6px 6px;border-radius:6px;font-size:13px;cursor:pointer}
+  .msl .ls label:hover{background:var(--n1)}
+  .msl .ls label[hidden]{display:none}
+  .msl .ls label span{flex:1 1 auto}
+  .msl .ls label i{font-style:normal;font-family:var(--mono);font-size:11px;color:var(--n3)}
+  .msl .ls .none{font-size:12.5px;color:var(--n3);padding:6px}
 
   .mg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 18px}
   .mg-f{display:flex;flex-direction:column;gap:5px;margin-bottom:13px}
@@ -312,8 +363,8 @@
 
   @media (max-width:760px){
     .mg-drawer{width:100%}
-    body.split .mg-drawer{width:100%}
-    body.split .wrap{margin-inline-start:auto}
+    body.allscr .mg-drawer{width:100%}
+    body.split .wrap{margin-inline-end:auto}
   }
 </style>
 </head>
@@ -506,19 +557,20 @@
         <input type="search" id="aq" placeholder="חיפוש מדד…" aria-label="חיפוש מדד">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       </label>
-      <select class="fsel" id="aTheme" aria-label="סינון לפי נושא"></select>
-      <select class="fsel" id="aSub" aria-label="סינון לפי תת נושא"></select>
-      <select class="fsel" id="aType" aria-label="קיים או פוטנציאלי">
-        <option value="">קיימים ופוטנציאליים</option>
-        <option value="ind">רק קיימים</option>
-        <option value="pot">רק פוטנציאליים</option>
-      </select>
-      <select class="fsel" id="aSource" aria-label="סינון לפי מקור נתונים"></select>
+      <!-- סלייסרים: חיפוש בתוך הרשימה ובחירה מרובה. נבנים ב-renderSlicers שב-manage.js -->
+      <div class="msl" data-f="theme" data-lab="נושא"></div>
+      <div class="msl" data-f="sub" data-lab="תת נושא"></div>
+      <div class="msl" data-f="kind" data-lab="קיים / פוטנציאלי"></div>
+      <div class="msl" data-f="st" data-lab="סטטוס"></div>
+      <button class="chip" id="aClear" type="button" hidden>ניקוי הסינון</button>
       <span class="mg-cnt" id="aCount"></span>
     </div>
     <div class="tblwrap">
-      <table class="tbl mg-tbl">
-        <thead><tr><th>שם המדד</th><th>קיים / פוטנציאלי</th><th>סטטוס</th><th>נושא</th><th>תת נושא</th><th>מקור נתונים</th></tr></thead>
+      <table class="tbl mg-tbl sortable">
+        <thead><tr>
+          <th data-k="name">שם המדד</th><th data-k="kind">קיים / פוטנציאלי</th><th data-k="st">סטטוס</th>
+          <th data-k="theme">נושא</th><th data-k="sub">תת נושא</th><th data-k="src">מקור נתונים</th>
+        </tr></thead>
         <tbody id="allBody"></tbody>
       </table>
     </div>
@@ -567,6 +619,6 @@
 <script src="assets/data.js?v=20261220-2"></script>
 <script src="assets/themes_info.js?v=20261220-1"></script>
 <script src="assets/collect.js?v=20261116-1"></script>
-<script src="assets/manage.js?v=20261223-1"></script>
+<script src="assets/manage.js?v=20261223-2"></script>
 </body>
 </html>

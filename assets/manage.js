@@ -35,6 +35,9 @@
     screen: 'home', view: 'ind', pview: 'pot',
     sel: null,       /* { kind, id } של הפריט הפתוח בחלונית; id ריק = חדש */
     popenOnly: false,
+    allF: { theme: [], sub: [], kind: [], st: [] },  /* בחירות הסלייסרים במבט המשולב */
+    allSort: { k: '', dir: 1 },                      /* מיון לפי עמודה; k ריק = סדר ברירת המחדל */
+    allOpen: null,                                   /* הסלייסר שהחלונית שלו פתוחה */
     reply: null      /* מזהה ההערה שתיבת התגובה פתוחה עליה */
   };
 
@@ -777,31 +780,184 @@
     return out;
   }
 
+  var KIND_LAB = { ind: 'קיים', pot: 'פוטנציאלי' };
+
+  /** הערכים של סלייסר — רק מה שמופיע בפועל במדדים, כך שנושא או תת נושא שנשארו
+      ריקים אחרי איחוד או שינוי שם אינם מוצגים. תת נושא מצטמצם לנושאים שנבחרו. */
+  function slicerOpts(f, all) {
+    var F = S.allF, src = all;
+    if (f === 'sub' && F.theme.length) src = all.filter(function (x) { return F.theme.indexOf(String(x.theme || '')) >= 0; });
+    var n = {};
+    src.forEach(function (x) { var v = String(x[f] || '').trim(); if (v) n[v] = (n[v] || 0) + 1; });
+    var keys = Object.keys(n);
+    if (f === 'kind') keys.sort(function (a, b) { return a === 'ind' ? -1 : b === 'ind' ? 1 : 0; });
+    else if (f === 'st') {
+      var oi = list('סטטוס'), op = list('סטטוס פוטנציאל');
+      var rk = function (v) { var i = oi.indexOf(v); if (i >= 0) return i; i = op.indexOf(v); return i >= 0 ? 50 + i : 99; };
+      keys.sort(function (a, b) { return rk(a) - rk(b) || a.localeCompare(b, 'he'); });
+    } else keys.sort(function (a, b) { return a.localeCompare(b, 'he'); });
+    return keys.map(function (k) { return { v: k, t: f === 'kind' ? KIND_LAB[k] : k, n: n[k] }; });
+  }
+
+  /** מקום בסדר הסטטוסים: קודם סטטוסי המדדים, אחריהם משימות הפוטנציאליים */
+  function stRank(x) {
+    var L = x.kind === 'ind' ? list('סטטוס') : list('סטטוס פוטנציאל');
+    return (x.kind === 'ind' ? 0 : 100) + rank(L, x.st);
+  }
+
+  function allCmp(a, b) {
+    var he = function (x, y) { return String(x || '').localeCompare(String(y || ''), 'he'); };
+    var base = he(a.theme, b.theme) || he(a.sub, b.sub) ||
+      (a.kind === b.kind ? 0 : a.kind === 'ind' ? -1 : 1) || stRank(a) - stRank(b) || he(a.name, b.name);
+    var k = S.allSort.k;
+    if (!k) return base;
+    var c = k === 'st' ? stRank(a) - stRank(b)
+          : k === 'kind' ? (a.kind === b.kind ? 0 : a.kind === 'ind' ? -1 : 1)
+          : he(a[k], b[k]);
+    /* ערך ריק תמיד בסוף, בכל כיוון מיון */
+    if (k !== 'st' && k !== 'kind') {
+      var ea = !String(a[k] || '').trim(), eb = !String(b[k] || '').trim();
+      if (ea !== eb) return ea ? 1 : -1;
+    }
+    return c * S.allSort.dir || base;
+  }
+
+  function sliceLabel(f, opts) {
+    var sel = S.allF[f];
+    if (!sel.length) return 'הכל';
+    if (sel.length === 1) {
+      var o = opts.filter(function (x) { return x.v === sel[0]; })[0];
+      return o ? o.t : sel[0];
+    }
+    return sel.length + ' נבחרו';
+  }
+
+  /** בונה את כפתורי הסלייסרים. חלונית פתוחה נבנית מחדש רק כשצריך — כדי לא לאבד את החיפוש */
+  function renderSlicers(all) {
+    $('scr_all').querySelectorAll('.msl').forEach(function (box) {
+      var f = box.getAttribute('data-f'), opts = slicerOpts(f, all);
+      /* בחירה שכבר אינה אפשרית (למשל תת נושא של נושא שהוסר) — יוצאת מהסינון */
+      var avail = opts.map(function (o) { return o.v; });
+      S.allF[f] = S.allF[f].filter(function (v) { return avail.indexOf(v) >= 0; });
+      if (!box.firstChild) {
+        box.innerHTML = '<button type="button" aria-haspopup="true"><span class="l">' + esc(box.getAttribute('data-lab')) +
+          ':</span><span class="v"></span></button>' +
+          '<div class="pop" hidden><input type="search" placeholder="חיפוש…" aria-label="חיפוש ב' +
+          esc(box.getAttribute('data-lab')) + '"><div class="ph"><button type="button" data-a="all">בחירת הכל</button>' +
+          '<button type="button" data-a="none">ניקוי</button></div><div class="ls"></div></div>';
+      }
+      box.querySelector('.v').textContent = sliceLabel(f, opts);
+      box.classList.toggle('has', S.allF[f].length > 0);
+      var pop = box.querySelector('.pop');
+      if (!pop.hidden && S.allOpen === f && box.getAttribute('data-built') === '1') return;
+      box.querySelector('.ls').innerHTML = opts.length ? opts.map(function (o) {
+        return '<label data-t="' + esc(String(o.t).toLowerCase()) + '"><input type="checkbox" value="' + esc(o.v) + '"' +
+          (S.allF[f].indexOf(o.v) >= 0 ? ' checked' : '') + '><span>' + esc(o.t) + '</span><i>' + o.n + '</i></label>';
+      }).join('') : '<div class="none">אין ערכים</div>';
+      box.setAttribute('data-built', pop.hidden ? '0' : '1');
+      filterSlicer(box);
+    });
+    var any = Object.keys(S.allF).some(function (k) { return S.allF[k].length; }) || $('aq').value.trim();
+    $('aClear').hidden = !any;
+  }
+
+  function filterSlicer(box) {
+    var q = box.querySelector('.pop input[type=search]').value.trim().toLowerCase();
+    box.querySelectorAll('.ls label').forEach(function (l) {
+      l.hidden = q && l.getAttribute('data-t').indexOf(q) < 0;
+    });
+  }
+
+  function closeSlicers() {
+    S.allOpen = null;
+    $('scr_all').querySelectorAll('.msl').forEach(function (box) {
+      box.classList.remove('open');
+      box.querySelector('.pop') && (box.querySelector('.pop').hidden = true);
+    });
+  }
+
+  function wireSlicers() {
+    var root = $('scr_all');
+    root.addEventListener('click', function (e) {
+      var box = e.target.closest('.msl');
+      if (!box) return;
+      e.stopPropagation();
+      var f = box.getAttribute('data-f'), pop = box.querySelector('.pop');
+      if (e.target.closest('.msl > button')) {
+        var wasOpen = !pop.hidden;
+        closeSlicers();
+        if (!wasOpen) {
+          S.allOpen = f;
+          box.setAttribute('data-built', '0');
+          pop.hidden = false;
+          box.classList.add('open');
+          renderSlicers(allRows());
+          box.setAttribute('data-built', '1');
+          pop.querySelector('input[type=search]').value = '';
+          filterSlicer(box);
+          pop.querySelector('input[type=search]').focus();
+        }
+        return;
+      }
+      var a = e.target.closest('.ph button');
+      if (a) {
+        if (a.getAttribute('data-a') === 'none') S.allF[f] = [];
+        else S.allF[f] = [].slice.call(box.querySelectorAll('.ls label:not([hidden]) input')).map(function (i) { return i.value; });
+        box.querySelectorAll('.ls input').forEach(function (i) { i.checked = S.allF[f].indexOf(i.value) >= 0; });
+        renderAll();
+      }
+    });
+    root.addEventListener('change', function (e) {
+      var box = e.target.closest('.msl');
+      if (!box || e.target.type !== 'checkbox') return;
+      var f = box.getAttribute('data-f');
+      S.allF[f] = [].slice.call(box.querySelectorAll('.ls input:checked')).map(function (i) { return i.value; });
+      renderAll();
+    });
+    root.addEventListener('input', function (e) {
+      var box = e.target.closest('.msl');
+      if (box && e.target.type === 'search') filterSlicer(box);
+    });
+    root.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && S.allOpen) { e.stopPropagation(); closeSlicers(); }
+    });
+    d.addEventListener('click', function () { if (S.allOpen) closeSlicers(); });
+
+    root.querySelector('thead').addEventListener('click', function (e) {
+      var th = e.target.closest('th[data-k]');
+      if (!th) return;
+      var k = th.getAttribute('data-k');
+      /* לחיצה ראשונה — עולה, שנייה — יורד, שלישית — חזרה לסדר ברירת המחדל */
+      if (S.allSort.k !== k) S.allSort = { k: k, dir: 1 };
+      else if (S.allSort.dir === 1) S.allSort.dir = -1;
+      else S.allSort = { k: '', dir: 1 };
+      renderAll();
+    });
+    $('aq').addEventListener('input', renderAll);
+    $('aClear').addEventListener('click', function () {
+      Object.keys(S.allF).forEach(function (k) { S.allF[k] = []; });
+      $('aq').value = '';
+      renderAll();
+    });
+  }
+
   function renderAll() {
     var all = allRows();
-    var col = function (k) { return all.map(function (x) { return { v: x[k] }; }); };
-    fillSel('aTheme', 'כל הנושאים', values(col('theme'), 'v', themeNames()));
-    var th = $('aTheme').value;
-    fillSel('aSub', 'כל תתי הנושאים', th ? values(all.filter(function (x) { return x.theme === th; })
-      .map(function (x) { return { v: x.sub }; }), 'v', subsOf(th)) : values(col('sub'), 'v', subNames()));
-    fillSel('aSource', 'כל מקורות הנתונים', values(col('src'), 'v', []));
-
+    renderSlicers(all);
+    var F = S.allF;
     var q = $('aq').value.trim().toLowerCase();
-    var sub = $('aSub').value, typ = $('aType').value, src = $('aSource').value;
-    var order = list('סטטוס פוטנציאל');
+    var hit = function (f, x) { return !F[f].length || F[f].indexOf(String(x[f] || '').trim()) >= 0; };
     var rows = all.filter(function (x) {
-      if (typ && x.kind !== typ) return false;
-      if (th && String(x.theme || '') !== th) return false;
-      if (sub && String(x.sub || '') !== sub) return false;
-      if (src && String(x.src || '') !== src) return false;
-      if (q && [x.id, x.name, x.short, x.theme, x.sub].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      if (!hit('theme', x) || !hit('sub', x) || !hit('kind', x) || !hit('st', x)) return false;
+      if (q && [x.id, x.name, x.short, x.theme, x.sub, x.src].join(' ').toLowerCase().indexOf(q) < 0) return false;
       return true;
-    }).sort(function (a, b) {
-      return String(a.theme || '').localeCompare(String(b.theme || ''), 'he') ||
-             String(a.sub || '').localeCompare(String(b.sub || ''), 'he') ||
-             (a.kind === b.kind ? 0 : a.kind === 'ind' ? -1 : 1) ||
-             (a.kind === 'pot' ? rank(order, a.st) - rank(order, b.st) : 0) ||
-             String(a.name || '').localeCompare(String(b.name || ''), 'he');
+    }).sort(allCmp);
+
+    $('scr_all').querySelectorAll('th[data-k]').forEach(function (th) {
+      var on = th.getAttribute('data-k') === S.allSort.k;
+      th.classList.toggle('asc', on && S.allSort.dir === 1);
+      th.classList.toggle('desc', on && S.allSort.dir === -1);
+      th.setAttribute('aria-sort', on ? (S.allSort.dir === 1 ? 'ascending' : 'descending') : 'none');
     });
 
     var ni = rows.filter(function (x) { return x.kind === 'ind'; }).length;
@@ -817,8 +973,8 @@
       return '<tr data-kind="' + x.kind + '" data-id="' + esc(x.id) + '"' + (on ? ' class="sel"' : '') + '>' +
         '<td class="nm">' + esc(x.name || '(ללא שם)') +
           (x.short && x.short !== x.name ? '<span class="sb">' + esc(x.short) + '</span>' : '') + '</td>' +
-        '<td><span class="typ ' + x.kind + '">' + (x.kind === 'ind' ? 'קיים' : 'פוטנציאלי') + '</span></td>' +
-        '<td>' + stPill(x.st) + '</td>' +
+        '<td><span class="typ ' + x.kind + '">' + KIND_LAB[x.kind] + '</span></td>' +
+        '<td>' + (x.st ? '<span class="sdot ' + (ST_CLASS[x.st] || 'st-new') + '">' + esc(x.st) + '</span>' : '<span class="mut">—</span>') + '</td>' +
         '<td class="mut">' + esc(x.theme) + '</td>' +
         '<td class="mut">' + esc(x.sub) + '</td>' +
         '<td class="mut">' + esc(x.src) + '</td>' +
@@ -1297,6 +1453,8 @@
     $('cPot').textContent = S.pot.length || '';
     $('cPcmt').textContent = S.pcmt.length || '';
 
+    /* במבט המשולב החלונית נפתחת משמאל, והטבלה נשארת מימין */
+    d.body.classList.toggle('allscr', S.screen === 'all');
     ['home', 'ind', 'pot', 'all', 'exp'].forEach(function (s) {
       $('scr_' + s).hidden = S.screen !== s;
     });
@@ -1678,9 +1836,7 @@
 
     chip('popenOnly', 'popenOnly', renderPot);
 
-    wireInputs(['aq', 'aSub', 'aType', 'aSource'], renderAll);
-    /* נושא חדש מאפס את תת הנושא — אחרת נשאר תת נושא שאינו שייך לו */
-    wireInputs(['aTheme'], function () { $('aSub').value = ''; renderAll(); });
+    wireSlicers();
 
     ['indBody', 'potBody', 'allBody'].forEach(function (id) {
       $(id).addEventListener('click', function (e) {
