@@ -103,6 +103,20 @@
   }
   .mg-drawer .df .spacer{flex:1 1 auto}
 
+  /* מבט משולב: החלונית היא מסך צד — חצי מהרוחב לה וחצי לרשימה, בלי לכסות את הרשימה */
+  body.split .mg-drawer{width:50vw;box-shadow:none;border-inline-end:1px solid var(--n2)}
+  body.split .wrap{max-width:none;margin-inline-start:50vw;padding-inline:22px}
+  /* בחצי הרוחב הטבלה צריכה להיכנס בלי גלילה הצידה: הטקסט נשבר לשורות */
+  body.split #scr_all .tbl td,body.split #scr_all .tbl th{padding-inline:8px;font-size:12.5px}
+  body.split #scr_all .tbl .mut,body.split #scr_all .st{white-space:normal}
+  body.split #scr_all .st{display:inline-block;line-height:1.4}
+  body.split .mg-tbl tr.sel td{background:rgba(6,136,202,.08)}
+  body.split .mg-tbl tr.sel td:first-child{box-shadow:inset -3px 0 0 var(--blue)}
+  .mg-cnt{font-size:12.5px;color:var(--n3);margin-inline-start:auto}
+  .typ{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap}
+  .typ.ind{background:rgba(6,136,202,.1);color:var(--blue)}
+  .typ.pot{background:rgba(124,58,237,.09);color:#6d3fc0}
+
   .mg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 18px}
   .mg-f{display:flex;flex-direction:column;gap:5px;margin-bottom:13px}
   .mg-f > span{font-size:12px;font-weight:500;color:var(--n3)}
@@ -298,6 +312,8 @@
 
   @media (max-width:760px){
     .mg-drawer{width:100%}
+    body.split .mg-drawer{width:100%}
+    body.split .wrap{margin-inline-start:auto}
   }
 </style>
 </head>
@@ -323,11 +339,12 @@
 
 <div class="wrap">
 
-  <!-- מעבר בין מסכי הניהול. ה-hash שבכתובת (#home, #ind, #pot, #exp) שומר את המסך ברענון. -->
+  <!-- מעבר בין מסכי הניהול. ה-hash שבכתובת (#home, #ind, #pot, #all, #exp) שומר את המסך ברענון. -->
   <div class="mg-screens" id="screenTabs" role="tablist" aria-label="מסכי הניהול">
     <button type="button" data-s="home" class="on">מסך ראשי</button>
     <button type="button" data-s="ind">מדדים</button>
     <button type="button" data-s="pot">פוטנציאל מדדים</button>
+    <button type="button" data-s="all">מבט משולב</button>
     <button type="button" data-s="exp">הסברי נושאים</button>
   </div>
 
@@ -481,6 +498,32 @@
     </section>
   </section>
 
+  <!-- ===== מבט משולב: מדדים קיימים ופוטנציאליים יחד =====
+       לחיצה על שורה פותחת את החלונית כמסך צד — חצי מהרוחב לחלונית וחצי לרשימה. -->
+  <section id="scr_all" hidden>
+    <div class="filters">
+      <label class="search">
+        <input type="search" id="aq" placeholder="חיפוש מדד…" aria-label="חיפוש מדד">
+        <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      </label>
+      <select class="fsel" id="aTheme" aria-label="סינון לפי נושא"></select>
+      <select class="fsel" id="aSub" aria-label="סינון לפי תת נושא"></select>
+      <select class="fsel" id="aType" aria-label="קיים או פוטנציאלי">
+        <option value="">קיימים ופוטנציאליים</option>
+        <option value="ind">רק קיימים</option>
+        <option value="pot">רק פוטנציאליים</option>
+      </select>
+      <select class="fsel" id="aSource" aria-label="סינון לפי מקור נתונים"></select>
+      <span class="mg-cnt" id="aCount"></span>
+    </div>
+    <div class="tblwrap">
+      <table class="tbl mg-tbl">
+        <thead><tr><th>שם המדד</th><th>קיים / פוטנציאלי</th><th>סטטוס</th><th>נושא</th><th>תת נושא</th><th>מקור נתונים</th></tr></thead>
+        <tbody id="allBody"></tbody>
+      </table>
+    </div>
+  </section>
+
   <!-- ===== מסך הסברי הנושאים ===== -->
   <section id="scr_exp" hidden>
     <div id="expList"></div>
@@ -524,6 +567,6 @@
 <script src="assets/data.js?v=20261220-2"></script>
 <script src="assets/themes_info.js?v=20261220-1"></script>
 <script src="assets/collect.js?v=20261116-1"></script>
-<script src="assets/manage.js?v=20261217-4"></script>
+<script src="assets/manage.js?v=20261223-1"></script>
 </body>
 </html>

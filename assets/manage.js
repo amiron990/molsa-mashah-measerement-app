@@ -196,6 +196,7 @@
     home: { title: 'ניהול — מסך ראשי', tag: 'תמונת מצב של המדדים ושל המדדים הפוטנציאליים — והמשימה שכל אחד מהם ממתין לה.' },
     ind: { title: 'ניהול מדדים', tag: 'המדדים, ההערות והחלטות הצוות — כולם בגיליון אחד. כל שינוי נרשם ביומן עם השם, המועד והסיבה.' },
     pot: { title: 'ניהול פוטנציאל מדדים', tag: 'מדדים שנבחנים לפני כניסה למפה. הסטטוס של כל מדד הוא המשימה שלו — מהבחינה העקרונית, דרך הגדרת השליפה ועד האישור. הערות, החלטות ויומן כמו במדדים.' },
+    all: { title: 'מבט משולב — מדדים קיימים ופוטנציאליים', tag: 'כל המדדים של נושא או תת נושא במקום אחד: הקיימים לצד הפוטנציאליים. לחיצה על מדד פותחת אותו במסך צד, ליד הרשימה.' },
     exp: { title: 'הסברי נושאים ותתי נושאים', tag: 'ההסברים העסקיים שמוצגים ב-i ובמסך ההסברים המתודולוגיים. נשמרים בלשונית «הסברי נושאים», וכל שינוי נרשם ביומן עם הנוסח הקודם.' }
   };
 
@@ -759,6 +760,81 @@
     return s.length > n ? s.slice(0, n - 1) + '…' : s;
   }
 
+  /* ---------- מבט משולב ----------
+     מדדים קיימים ופוטנציאליים בטבלה אחת. מדד פוטנציאלי שכבר עבר למדדים אינו מוצג —
+     הוא מופיע כמדד הקיים. הסטטוס של מדד פוטנציאלי הוא המשימה שלו. */
+
+  function allRows() {
+    var out = S.ind.map(function (r) {
+      return { kind: 'ind', id: r['מזהה'], name: r['שם המדד'], st: r['סטטוס'],
+               theme: r['נושא'], sub: r['תת נושא'], src: r['מקור המידע'], short: r['שם מקוצר'] };
+    });
+    S.pot.forEach(function (r) {
+      if (String(r['סטטוס'] || '').trim() === POT_PROMOTE) return;
+      out.push({ kind: 'pot', id: r['מזהה זמני'], name: r['שם מדד'], st: r['סטטוס'],
+                 theme: r['נושא'], sub: r['תת נושא'], src: r['מקור הנתונים'], short: '' });
+    });
+    return out;
+  }
+
+  function renderAll() {
+    var all = allRows();
+    var col = function (k) { return all.map(function (x) { return { v: x[k] }; }); };
+    fillSel('aTheme', 'כל הנושאים', values(col('theme'), 'v', themeNames()));
+    var th = $('aTheme').value;
+    fillSel('aSub', 'כל תתי הנושאים', th ? values(all.filter(function (x) { return x.theme === th; })
+      .map(function (x) { return { v: x.sub }; }), 'v', subsOf(th)) : values(col('sub'), 'v', subNames()));
+    fillSel('aSource', 'כל מקורות הנתונים', values(col('src'), 'v', []));
+
+    var q = $('aq').value.trim().toLowerCase();
+    var sub = $('aSub').value, typ = $('aType').value, src = $('aSource').value;
+    var order = list('סטטוס פוטנציאל');
+    var rows = all.filter(function (x) {
+      if (typ && x.kind !== typ) return false;
+      if (th && String(x.theme || '') !== th) return false;
+      if (sub && String(x.sub || '') !== sub) return false;
+      if (src && String(x.src || '') !== src) return false;
+      if (q && [x.id, x.name, x.short, x.theme, x.sub].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    }).sort(function (a, b) {
+      return String(a.theme || '').localeCompare(String(b.theme || ''), 'he') ||
+             String(a.sub || '').localeCompare(String(b.sub || ''), 'he') ||
+             (a.kind === b.kind ? 0 : a.kind === 'ind' ? -1 : 1) ||
+             (a.kind === 'pot' ? rank(order, a.st) - rank(order, b.st) : 0) ||
+             String(a.name || '').localeCompare(String(b.name || ''), 'he');
+    });
+
+    var ni = rows.filter(function (x) { return x.kind === 'ind'; }).length;
+    $('aCount').textContent = rows.length + ' מדדים · ' + ni + ' קיימים · ' + (rows.length - ni) + ' פוטנציאליים';
+
+    if (!rows.length) {
+      $('allBody').innerHTML = '<tr><td colspan="6" class="empty">אין מדדים תואמים</td></tr>';
+      return;
+    }
+    var sel = S.sel || {};
+    $('allBody').innerHTML = rows.map(function (x) {
+      var on = sel.kind === x.kind && String(sel.id) === String(x.id);
+      return '<tr data-kind="' + x.kind + '" data-id="' + esc(x.id) + '"' + (on ? ' class="sel"' : '') + '>' +
+        '<td class="nm">' + esc(x.name || '(ללא שם)') +
+          (x.short && x.short !== x.name ? '<span class="sb">' + esc(x.short) + '</span>' : '') + '</td>' +
+        '<td><span class="typ ' + x.kind + '">' + (x.kind === 'ind' ? 'קיים' : 'פוטנציאלי') + '</span></td>' +
+        '<td>' + stPill(x.st) + '</td>' +
+        '<td class="mut">' + esc(x.theme) + '</td>' +
+        '<td class="mut">' + esc(x.sub) + '</td>' +
+        '<td class="mut">' + esc(x.src) + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  /** מסמן בטבלת המבט המשולב את השורה שפתוחה בחלונית */
+  function markSel() {
+    var sel = S.sel || {};
+    $('allBody').querySelectorAll('tr[data-id]').forEach(function (tr) {
+      tr.classList.toggle('sel', tr.getAttribute('data-kind') === sel.kind &&
+        tr.getAttribute('data-id') === String(sel.id));
+    });
+  }
+
   /* ---------- חלונית העריכה ---------- */
 
   function field(kind, f, i, val, isNew) {
@@ -863,6 +939,9 @@
     var dr = $('drawer');
     dr.innerHTML = html;
     dr.classList.add('on');
+    /* במבט המשולב החלונית היא מסך צד לצד הרשימה */
+    d.body.classList.toggle('split', S.screen === 'all');
+    if (S.screen === 'all') markSel();
 
     e.fields.forEach(function (f) {
       if (f.t === 'list' && f.src !== 'subs') fillList(fEl(kind, f.h), listFor(f.src), r[f.h] || '');
@@ -917,6 +996,8 @@
     S.reply = null;
     $('drawer').classList.remove('on');
     $('drawer').innerHTML = '';
+    d.body.classList.remove('split');
+    if (S.screen === 'all') markSel();
   }
 
   function saveDrawer(kind, id) {
@@ -1216,13 +1297,15 @@
     $('cPot').textContent = S.pot.length || '';
     $('cPcmt').textContent = S.pcmt.length || '';
 
-    ['home', 'ind', 'pot', 'exp'].forEach(function (s) {
+    ['home', 'ind', 'pot', 'all', 'exp'].forEach(function (s) {
       $('scr_' + s).hidden = S.screen !== s;
     });
 
     if (S.screen === 'exp') renderExp();
 
     if (S.screen === 'home') renderHome();
+
+    if (S.screen === 'all') renderAll();
 
     if (S.screen === 'ind') {
       $('viewInd').hidden = S.view !== 'ind';
@@ -1595,7 +1678,11 @@
 
     chip('popenOnly', 'popenOnly', renderPot);
 
-    ['indBody', 'potBody'].forEach(function (id) {
+    wireInputs(['aq', 'aSub', 'aType', 'aSource'], renderAll);
+    /* נושא חדש מאפס את תת הנושא — אחרת נשאר תת נושא שאינו שייך לו */
+    wireInputs(['aTheme'], function () { $('aSub').value = ''; renderAll(); });
+
+    ['indBody', 'potBody', 'allBody'].forEach(function (id) {
       $(id).addEventListener('click', function (e) {
         var tr = e.target.closest('tr[data-id]');
         if (tr) openDrawer(tr.getAttribute('data-kind'), tr.getAttribute('data-id'));
